@@ -1,0 +1,7 @@
+markets:
+  US:
+    calendar: XNYS
+    timezone: America/New_York
+    reports:            # local time of the market
+      pre_open:  "08:30"
+      post_close: "16:30"
