@@ -1,6 +1,6 @@
 """Source fetchers. Each returns a list of RawDoc. No LLM, no interpretation here."""
 from __future__ import annotations
-import re, time
+import re, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -132,3 +132,40 @@ def fetch_fred(series_id: str, key: str, start="2015-01-01") -> list[tuple]:
                              "observation_start": start})
     r.raise_for_status()
     return [(o["date"], float(o["value"])) for o in r.json()["observations"] if o["value"] not in (".", "")]
+
+
+# ------------------------------------------------------------------ parallel SEC pass (docs + earnings events)
+_rl_lock, _rl_last = threading.Lock(), [0.0]
+
+def _get_limited(url: str, ua: str) -> dict:
+    with _rl_lock:                                        # global limiter: ~8 requests/second across threads
+        wait = _rl_last[0] + 0.125 - time.time()
+        if wait > 0: time.sleep(wait)
+        _rl_last[0] = time.time()
+    r = requests.get(url, headers={"User-Agent": ua}, timeout=30); r.raise_for_status(); return r.json()
+
+def earnings_events(j: dict, tickers: list[str], since: datetime | None = None) -> list[tuple]:
+    r = j.get("filings", {}).get("recent", {}); cik = int(j["cik"]); out = []
+    for i, form in enumerate(r.get("form", [])):
+        items = r["items"][i] if r.get("items") else ""
+        if form != "8-K" or "2.02" not in items.split(","): continue
+        pub = datetime.fromisoformat(r["acceptanceDateTime"][i].replace("Z", "+00:00")).replace(tzinfo=None)
+        if since and pub < since: continue
+        out.append((tickers[0], ",".join(tickers), cik, r["accessionNumber"][i], r["filingDate"][i], pub, items))
+    return out
+
+def fetch_sec_recent(cik_map: dict[int, list[str]], ua: str, since: datetime, workers=4):
+    """One pass over every company's recent filings -> (docs, earnings_event_rows, failed_count)."""
+    from concurrent.futures import ThreadPoolExecutor
+    def one(item):
+        cik, tk = item
+        try:
+            j = _get_limited(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", ua)
+            return parse_sec_submissions(j, tk, since=since), earnings_events(j, tk, since), 0
+        except Exception:
+            return [], [], 1
+    docs, ev, failed = [], [], 0
+    with ThreadPoolExecutor(workers) as ex:
+        for d, e, f in ex.map(one, cik_map.items()):
+            docs += d; ev += e; failed += f
+    return docs, ev, failed

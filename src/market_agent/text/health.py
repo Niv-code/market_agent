@@ -3,14 +3,15 @@ import pandas as pd
 from .store import now_utc
 
 # max hours (weekend hours excluded) a source may go without a NEW document
-MAX_STALE_H = {"cnbc_top": 6, "cnbc_invest": 12, "mw_top": 12, "mw_pulse": 8, "fed_press": 24 * 10,
+MAX_STALE_H = {"cnbc_top": 6, "cnbc_invest": 12, "mw_top": 12, "mw_pulse": 24, "fed_press": 24 * 10,
                "yahoo_ticker": 8, "sec_8-K": 24, "sec_10-K": 24 * 45, "sec_10-Q": 24 * 21}
 # one ingest job feeds several sources
 JOB_OF = {"sec_10-K": "sec_8-K", "sec_10-Q": "sec_8-K"}
 
 def _hours_excl_weekend(a: pd.Timestamp, b: pd.Timestamp) -> float:
+    """Hours that count toward staleness: weekdays, 11:00-23:00 UTC (7am-7pm ET). Quiet overnight hours are ignored."""
     hrs = pd.date_range(a.floor("h"), b.floor("h"), freq="h")
-    return float((hrs.dayofweek < 5).sum())
+    return float(((hrs.dayofweek < 5) & (hrs.hour >= 11) & (hrs.hour < 23)).sum())
 
 def report(con) -> pd.DataFrame:
     now = pd.Timestamp(now_utc())

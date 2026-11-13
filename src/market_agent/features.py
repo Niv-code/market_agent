@@ -20,6 +20,9 @@ def load_prices(con) -> dict:
     df["trade_date"] = pd.to_datetime(df["trade_date"])
     w = {k: df.pivot(index="trade_date", columns="ticker", values=k).sort_index()
          for k in ["open", "high", "low", "close", "adj_close", "volume"]}
+    # keep only real US trading dates: Yahoo's ^VIX has rows on US holidays when nothing else trades,
+    # and those stub dates would punch NaN holes into every rolling window
+    for k in w: w[k] = w[k][w[k]["SPY"].notna()]
     f = w["adj_close"] / w["close"]
     out = {"O": w["open"] * f, "H": w["high"] * f, "L": w["low"] * f,
            "C": w["adj_close"], "V": w["volume"], "Craw": w["close"]}

@@ -44,3 +44,11 @@ class AlpacaPaper:
         if dry_run:
             print("[DRY RUN] would send:", order); return order
         return self._req("POST", "/v2/orders", json=order)
+
+    def close_position(self, symbol: str, dry_run=True):
+        """Time-exit: cancel the resting stop/target legs, then close the position at market."""
+        if dry_run:
+            print(f"[DRY RUN] would cancel open orders for {symbol} and close its position"); return None
+        for o in self.orders("open"):
+            if o["symbol"] == symbol: self._req("DELETE", f"/v2/orders/{o['id']}")
+        return self._req("DELETE", f"/v2/positions/{symbol}")

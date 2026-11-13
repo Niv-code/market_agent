@@ -32,9 +32,15 @@ ua = fetch.sec_agent()
 if ua:
     from datetime import timedelta
     def sec():
+        import pandas as pd
         u = {r[0] for r in con.execute("SELECT DISTINCT ticker FROM universe WHERE market='US'").fetchall()}
-        docs, failed = fetch.fetch_sec_all(fetch.sec_cik_tickers(ua, u), ua, since=store.now_utc() - timedelta(days=30))
+        docs, ev, failed = fetch.fetch_sec_recent(fetch.sec_cik_tickers(ua, u), ua, since=store.now_utc() - timedelta(days=30))
         res = store.store_docs(con, docs, linker); res["failed_companies"] = failed
+        if ev:   # keep the earnings-event table current (new accessions only)
+            df = pd.DataFrame(ev, columns=["ticker", "all_tickers", "cik", "accession", "filing_date", "accepted_at", "items"])
+            df["ingested_at"] = store.now_utc(); con.register("evn", df)
+            res["new_earnings_events"] = con.execute("""INSERT INTO sec_earnings_events SELECT * FROM evn
+                WHERE accession NOT IN (SELECT accession FROM sec_earnings_events) RETURNING 1""").fetchall().__len__()
         if failed > 25: raise RuntimeError(f"{failed} SEC company fetches failed")
         return res
     run("sec_8-K", sec)            # one job covers 8-K / 10-K / 10-Q
