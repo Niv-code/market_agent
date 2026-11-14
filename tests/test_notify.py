@@ -41,3 +41,13 @@ def test_context_lines():
     assert c["MISSING"] is None                                                   # never crash on missing data
     m = n.format_message("post_close", "11/13", {}, pd.DataFrame(columns=["ticker"]), n.position_rows(_pos(), {"AAA": dict(last=101.0, prev_close=100.0, chg_pct=1.0)}, {"AAA": 2}), [], ctx=c)
     assert "↳ uptrend" in m and "not a forecast" in m
+
+
+def test_broker_position_rows_stop_target_from_entry_and_skips_known_or_bad_atr():
+    pos = [dict(symbol="AAA", qty="10", avg_entry_price="100"), dict(symbol="BBB", qty="5", avg_entry_price="50"),
+           dict(symbol="CCC", qty="5", avg_entry_price="20"), dict(symbol="DDD", qty="0", avg_entry_price="30")]
+    rows = n.broker_position_rows(pos, {"AAA": 2.0, "BBB": 1.0, "CCC": float("nan"), "DDD": 1.0}, known={"BBB"})
+    assert list(rows.ticker) == ["AAA"]                                  # BBB already tracked, CCC no ATR, DDD empty
+    r = rows.iloc[0]; assert (r.entry_px, r.stop_px, r.target_px) == (100.0, 96.0, 108.0)
+    acts = {x["ticker"]: x["action"] for x in n.position_rows(rows, {"AAA": dict(last=95.0, chg_pct=-1.0)}, {})}
+    assert acts["AAA"] == "SELL"                                         # below the 2 ATR stop -> alert

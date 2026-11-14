@@ -64,6 +64,17 @@ def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list
         rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since))
     return rows
 
+def broker_position_rows(positions: list[dict], atr: dict, known: set, atr_stop=2.0, atr_target=4.0) -> pd.DataFrame:
+    """Positions opened by hand in Alpaca (not in the paper ledger) -> rows with the standard stop/target (2 / 4 ATR from entry).
+    A position without a usable ATR is skipped (no alert is better than a wrong one)."""
+    rows = []
+    for p in positions:
+        t = p.get("symbol"); a = atr.get(t)
+        if not t or t in known or not a or not (a == a) or a <= 0 or float(p.get("qty", 0)) <= 0: continue
+        e = float(p["avg_entry_price"])
+        rows.append(dict(ticker=t, entry_px=e, stop_px=e - atr_stop * a, target_px=e + atr_target * a))
+    return pd.DataFrame(rows, columns=["ticker", "entry_px", "stop_px", "target_px"])
+
 def context_lines(F: dict, tickers: list[str]) -> dict:
     """One compact descriptive line per ticker from the last daily close. Context, NOT a forecast."""
     out = {}
