@@ -1,4 +1,4 @@
-# Market Agent Roadmap (refreshed 2026-11-14)
+# Market Agent Roadmap (refreshed 2026-11-14, after the upgrade round)
 
 Scope: S&P 500 only (Tel Aviv dropped). Free data. Hosted DeepSeek API ($1/day cap). Python + DuckDB. Paper trading via Alpaca.
 Output: Telegram, short bottom-line messages (pre-open, hourly changes, post-close).
@@ -23,46 +23,35 @@ Rule: each phase ends with a **gate**. Honest results only; the 2025+ historical
 - [x] Freshness monitor
 - [ ] Gate: 2+ weeks of continuous ingestion without gaps (only just started)
 
-## Phase 4: LLM layer: MOSTLY DONE
+## Phase 4: LLM layer: DONE
 - [x] `llm.py`: retries, cache, cost log, hard $1/day cap
-- [x] Step 1: catalyst extractor (DeepSeek, JSON)
-- [x] Step 2: plain-code verifier (quote must be in source, ticker must be linked)
-- [x] Step 3: evaluation set labeled. Flash **84.5%**, Pro **89.5%** (you checked 20 rows, 90% agreement with Claude)
-- [x] Fix ticker linking: item must name the company (prompt v2 + `about_tickers`, skips the LLM call otherwise)
-- [x] Added `financing` event type (prompt v2)
-- [x] Re-eval under v2 on the same 111 items: Flash 94.5%, Pro 93.0% (tuned on these items, so optimistic; Pro now misses 5 real catalysts). Needs a fresh unseen sample
-- [x] Step 4 built (src/market_agent/agent/advisor.py, scripts/agent_run.py), wired into the scheduler; messages stay OFF until you create data/AGENT_ENABLED
-- [ ] Macro/regime agent (later, optional)
+- [x] Catalyst extractor + plain-code verifier (quote must be in source, ticker must be linked)
+- [x] Evaluation: v1 Flash 84.5% / Pro 89.5%; v2 on a FRESH unseen sample (50 items, you spot-checked 20 with 100% agreement): Flash 88%, Pro 98%
+- [x] Ticker must be named and be the subject (prompt v2); `financing` event type
+- [x] Prompt v3: reads SEC 8-K filings and their press-release text (checked by hand on 30 real filings)
+- [x] Macro note (Pro, one line in the pre-open message, informational)
+- [ ] Optional later: evaluate v3 on filings with a labeled set (only eyeballed so far)
 
-## Phase 5: Synthesis, risk, reports: PARTLY DONE
-- [x] Hard-coded risk layer (1% risk, ATR stop, 10% max position, 10 positions max)
-- [x] Pre-open / post-close / hourly Telegram messages, price context lines
-- [x] Score formula + trend/liquidity/freshness/regime filters (frozen in the pre-registration)
-- [x] Each BUY idea shows price, reason, size, stop, target
-- [ ] Critic pass on top ideas (Pro): "what would break this?"
+## Phase 5: Synthesis, risk, reports: DONE
+- [x] Hard-coded risk layer (1% risk, 2 ATR stop, 4 ATR target, 10% max position)
+- [x] Step 4 agent (src/market_agent/agent/advisor.py, scripts/agent_run.py): frozen score + filters (freshness, earnings blackout, trend, liquidity, overbought, regime)
+- [x] Message: BUY ideas with price, reason, size, stop, target; WATCH / SELL-REVIEW / UPDATE
+- [x] Critic pass (Pro): one "how this fails" line per BUY idea (informational)
 
-## Phase 6: Automation: PARTLY DONE
-- [x] Scheduler (APScheduler, NYSE hours, holidays), cost and freshness alerts
-- [x] Scheduler restarted 2026-11-14 (next run Mon 08:30 ET)
-- [x] Auto-start at Windows logon (Startup folder: MarketAgentScheduler.vbs). Untested across a reboot; PC sleep still stops it
-- [ ] Gate: 2 weeks unattended with no missed reports
-- [ ] Cloud server decision, only if forward results are profitable
+## Phase 6: Automation: DONE except time-based gates
+- [x] Scheduler: pre-open, hourly, post-close, **15-minute SEC fast path 07:10-19:55 ET**, Friday weekly health check
+- [x] Windows auto-start (Startup folder), heartbeat (the agent always sends the pre-open message)
+- [x] Server kit for 24/7 hosting: deploy/ (setup script, systemd unit, README). Not provisioned: needs your server
+- [ ] Gate: 2 weeks unattended with no missed hours (weekly check reports it)
+- [ ] Gate: 2+ weeks of continuous ingestion (same)
+- [ ] Decision: move to a server (free Oracle VM or ~$4/month); recommended before the forward test gets long
 
-## Phase 7: Evaluation (forward test): STARTED 2026-11-13
-- [x] Ledger (`paper_signals`) and outcome tracker
-- [x] Pass criteria written before any idea: docs/PRE_REGISTRATION_agent_catalyst.md
-- [x] Every SENT BUY idea is logged (paper_signals status 'idea' + agent_ideas); `scripts/forward_report.py` scores them vs the pre-registered criteria
-- [ ] Ablation: does news add value over technicals alone?
+## Phase 7: Evaluation (forward test): RUNNING from the first sent idea
+- [x] Pass criteria frozen before any idea: docs/PRE_REGISTRATION_agent_catalyst.md (+ parameter fingerprint on every idea)
+- [x] Every sent BUY idea logged; scripts/forward_report.py [--ablation] scores it (bootstrap CI, random control, technical-only control)
+- [x] Optional paper orders with real fills (switch: data/AUTO_PAPER_ORDERS) and 10-session exit
+- [ ] 60+ ideas over 8+ weeks, then the verdict
 - [ ] Gate: 3 months of forward results before any real money
 
 ## Phase 8: Optional, later
-- [ ] Fine-tune on accumulated labels, Alpaca auto-orders (paper, only with your OK), long-term view
-
----
-
-## Step 4 in detail (what we build next)
-1. **Daily scan of all 503 stocks:** Flash reads every new news item (~$0.15-0.30/day), verifier checks each answer.
-2. **Score each stock:** direction x size x confidence x source reliability x recency, then filter by trend, liquidity, not overheated, ATR.
-3. **Pro re-checks top ~20** candidates and anything you hold (~$0.05-0.10/day).
-4. **Telegram:** BUY ideas (reason, stop, target, size), SELL/avoid flags for held stocks, important updates. Labeled "idea to research, unproven".
-5. **Log every idea** to the ledger for the forward test.
+- [ ] Fine-tuning, paid data, real-money execution: only after a forward-test PASS
