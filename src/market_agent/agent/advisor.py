@@ -27,6 +27,7 @@ MIN_SCORE = 0.30            # |score| needed for a BUY / SELL-REVIEW
 SCORE_CAP = 1.5
 MAX_BUY = 5                 # at most 5 BUY ideas per message
 MAX_WATCH = 2
+NEAR_MIN, MAX_NEAR = 0.15, 3   # 'closest candidates' research lines (never logged, never part of the test)
 REPEAT_DAYS = 5             # don't re-send a BUY for the same stock within 5 calendar days
 RSI_MAX, RET5_MAX = 75.0, 0.12   # "don't chase": skip if overbought or already up >12% in 5 days
 RET1_MIN, RET1_MAX = -0.05, 0.06  # market must not already disagree (<-5% today) or have already jumped (>+6% today)
@@ -142,7 +143,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
                 p: Params | None = None, last_earn: dict | None = None, now: pd.Timestamp | None = None,
                 next_earn: dict | None = None) -> dict:
     """-> dict(buy=[...], watch=[...], sell=[...], update=[...]); each item a plain dict. Pure function."""
-    p = p or Params(); out = dict(buy=[], watch=[], sell=[], update=[], blocked=[])
+    p = p or Params(); out = dict(buy=[], watch=[], sell=[], update=[], blocked=[], near=[])
     for r in scores.sort_values("score", ascending=False).itertuples():
         c = ctx.get(r.ticker, {})
         item = dict(ticker=r.ticker, score=r.score, event=r.top_event, reason=r.reason, title=r.title, mag=r.top_mag, doc_id=r.doc_id)
@@ -156,7 +157,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
             if why is None and next_earn is not None: why = blackout_reason(r.ticker, next_earn, now or pd.Timestamp.utcnow().tz_localize(None))
             if why is None and not regime_on: why = "market below its 200-day average (no new buys)"
             if why is None and r.ticker in recent_buys: why = "already suggested in the last 5 days"
-            if why: out["blocked"].append({**item, "why": why}); continue
+            if why: out["blocked"].append({**item, "why": why}); out["near"].append({**item, "why": why}); continue
             atr = c["atr_pct"] * c["price"]; sh = size_position(c["price"], atr, equity, p)
             if sh < 1: out["blocked"].append({**item, "why": "position size < 1 share"}); continue
             out["buy"].append({**item, "price": c["price"], "atr": atr, "shares": sh,
@@ -165,6 +166,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
               and (last_earn is None or not stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None)))):
             out["watch"].append({**item, "score": r.unconfirmed})          # Flash saw it, Pro did not confirm: look, don't buy
     out["buy"] = out["buy"][:MAX_BUY]; out["watch"] = out["watch"][:MAX_WATCH]
+    out["near"] = sorted(out["near"], key=lambda x: -x["score"])[:MAX_NEAR]
     return out
 
 # ----------------------------------------------------------------------------- context from daily features
@@ -209,6 +211,10 @@ def format_message(kind: str, when: str, market: dict, ideas: dict, stats: dict 
             if b.get("risk"): L.append(f"    ⚠ risk: {b['risk']}")
     else:
         L.append("BUY: no idea passed all checks")
+    if not ideas["buy"] and ideas.get("near") and kind != "hourly":
+        L.append("Closest candidates (rejected, research only):")
+        for x in ideas["near"]:
+            L.append(f" · {x['ticker']} {x['event']} {x['score']:.2f} — {x['why']}")
     for w in ideas["watch"]:
         L.append(f"👀 WATCH {w['ticker']} — {_short(w['reason'])} (second model did not confirm)")
     for s in ideas["sell"]:

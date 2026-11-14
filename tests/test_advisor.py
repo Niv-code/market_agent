@@ -111,3 +111,13 @@ def test_ablation_control_uses_only_stocks_passing_the_same_filters():
     w = pd.DataFrame([dict(entry=idx[5], exit=idx[15])])
     m = fw.filtered_control_means(w, F, C, st, n=200)
     assert m.min() > -0.01                                                               # AAA flat gives -COST; BAD (-10% over the window) would show here
+
+def test_closest_candidates_are_listed_with_reasons_only_when_no_buy():
+    weak = adv.score_catalysts(pd.DataFrame([row(magnitude=3, confidence=0.6, source="yahoo_ticker", reliability=0.8)]), NOW)
+    ctx = {"AAA": GOOD}
+    ideas = adv.build_ideas(weak, ctx, set(), set(), 1e5, True)
+    assert not ideas["buy"] and ideas["near"] and "below" in ideas["near"][0]["why"]
+    down = adv.build_ideas(adv.score_catalysts(pd.DataFrame([row()]), NOW), {"AAA": {**GOOD, "c50": -.1, "c200": -.1}}, set(), set(), 1e5, True)
+    assert down["near"][0]["why"] == "downtrend"
+    assert "Closest candidates" in adv.format_message("post_close", "Mon", {}, down)
+    assert "Closest candidates" not in adv.format_message("hourly", "10:30", {}, down)
