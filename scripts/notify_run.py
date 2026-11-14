@@ -1,0 +1,79 @@
+"""Build and send the short Telegram message.
+    .venv/bin/python scripts/notify_run.py --kind pre_open|hourly|post_close [--no-send]
+Hourly messages are sent only when something changed (new sell trigger, buy, alert, or a >=3% move on a holding).
+"""
+import argparse, sys
+import pandas as pd
+from datetime import datetime, timezone
+from market_agent.db import connect
+from market_agent import features as ft, live, notify as n
+from market_agent.backtest import Params
+
+ap = argparse.ArgumentParser(); ap.add_argument("--kind", required=True, choices=["pre_open", "hourly", "post_close"])
+ap.add_argument("--no-send", action="store_true"); a = ap.parse_args()
+p = Params()
+con = connect(); live.ensure_tables(con)
+con.execute("CREATE TABLE IF NOT EXISTS notify_state (key VARCHAR PRIMARY KEY, value VARCHAR, updated_at TIMESTAMP)")
+now = pd.Timestamp.now(tz="America/New_York"); today = now.tz_localize(None).normalize()
+P = ft.load_prices(con); idx = P["C"].index; last = idx[-1]
+led = con.execute("SELECT * FROM paper_signals").df()
+led["signal_date"] = pd.to_datetime(led["signal_date"])
+openp = led[led.status == "open"].copy(); pend = led[led.status == "pending"].copy()
+
+# tickers involved
+buys = pd.DataFrame(columns=["ticker", "shares", "ref_close", "atr"])
+if a.kind in ("pre_open", "post_close"):
+    buys = pend[pend.signal_date == last][["ticker", "shares", "ref_close", "atr"]]
+need = sorted(set(openp.ticker) | set(pend.ticker) | set(buys.ticker))
+quotes = n.get_quotes(need + ["SPY"]) if True else {}
+
+# yesterday's signals are entered at today's open; the daily ledger only learns that after the close,
+# so during the day treat them as open at today's opening price
+virtual = []
+if a.kind == "hourly":
+    for r in pend[pend.signal_date < today].itertuples():
+        q = quotes.get(r.ticker)
+        if q and q.get("open") and q.get("bar_date") == str(today.date()):
+            e = q["open"] * (1 + p.cost_bps / 1e4)
+            virtual.append(dict(ticker=r.ticker, entry_px=e, stop_px=e - p.atr_stop * r.atr, target_px=e + p.atr_target * r.atr))
+pos_src = pd.concat([openp[["ticker", "entry_px", "stop_px", "target_px"]], pd.DataFrame(virtual)], ignore_index=True) if len(virtual) or len(openp) else pd.DataFrame(columns=["ticker", "entry_px", "stop_px", "target_px"])
+days = {}
+for r in openp.itertuples():
+    days[r.ticker] = idx.get_loc(last) - idx.get_loc(pd.Timestamp(r.entry_date)) + (1 if a.kind == "hourly" else 0)
+pos = n.position_rows(pos_src, quotes, days)
+
+# context lines (last daily close), only for tickers we mention
+mention = sorted(set(buys.ticker) | set(pos_src.ticker))
+ctx = {}
+if mention:
+    sector = ft.load_sector_map(con)
+    ctx = n.context_lines(ft.compute(P, [t for t in mention if t in sector], sector), mention)
+
+# alerts
+alerts = n.held_news_alerts(con, list(pos_src.ticker), since_hours={"hourly": 2, "pre_open": 16, "post_close": 24}[a.kind])
+for r in pos:
+    if r["day"] is not None and abs(r["day"]) >= 3 and r["action"] != "SELL":
+        alerts.append(f"{r['ticker']} {r['day']:+.1f}% today")
+spy = quotes.get("SPY", {}).get("chg_pct")
+if spy is not None and spy <= -1.5: alerts.append(f"Market: SPY {spy:+.1f}% today")
+vix = None
+try:
+    import yfinance as yf; vix = float(yf.Ticker("^VIX").fast_info["last_price"])
+except Exception: pass
+sma = P["C"]["SPY"].rolling(200).mean().iloc[-1]
+market = dict(spy=spy, vix=vix, regime=("risk-on" if P["C"]["SPY"].iloc[-1] > sma else "risk-off"))
+when = {"pre_open": f"{today:%a %m/%d}", "post_close": f"{last:%a %m/%d}", "hourly": f"{now:%H:%M} ET"}[a.kind]
+record = live.ledger_stats(con) if a.kind == "post_close" else None
+msg = n.format_message(a.kind, when, market, buys, pos, alerts, record, ctx)
+
+send = True
+if a.kind == "hourly":
+    sig = n.signature(buys, pos, alerts); key = f"hourly_sig:{today.date()}"
+    prev = con.execute("SELECT value FROM notify_state WHERE key=?", [key]).fetchone()
+    empty_sig = n.signature(pd.DataFrame(columns=["ticker"]), [], [])
+    send = (sig != empty_sig) and (not prev or prev[0] != sig)       # only if something is happening AND it is new
+    if send: con.execute("INSERT OR REPLACE INTO notify_state VALUES (?,?,?)", [key, sig, datetime.now(timezone.utc).replace(tzinfo=None)])
+if a.no_send or not send:
+    print(("[NOT SENT: " + ("--no-send" if a.no_send else "nothing new this hour") + "]\n") + msg)
+else:
+    print("sent" if n.tg_send(msg) else "send failed"); print(msg)

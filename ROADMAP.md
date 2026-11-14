@@ -1,115 +1,68 @@
-# Market Agent Roadmap
+# Market Agent Roadmap (refreshed 2026-11-14)
 
-Scope: S&P 500 only (Tel Aviv dropped: free Yahoo data lacks pre-2026 Sunday sessions). Free data. Hosted DeepSeek API. Python + DuckDB.
-Output: 2 reports/day (US pre-open, US post-close).
-Rule: each phase ends with a **gate**. Don't start the next phase until the gate passes.
-
----
-
-## Phase 0: Environment (DONE)
-- [x] Project layout, `pyproject.toml`, DuckDB schema (point-in-time, `ingested_at`)
-- [x] `uv` + `.venv` working
-- [ ] `.env` file for secrets (DeepSeek key), `.env.example` committed
-- [ ] `git init`, first commit
-
-**Gate:** `.venv/bin/python -c "import market_agent"` works.
+Scope: S&P 500 only (Tel Aviv dropped). Free data. Hosted DeepSeek API ($1/day cap). Python + DuckDB. Paper trading via Alpaca.
+Output: Telegram, short bottom-line messages (pre-open, hourly changes, post-close).
+Rule: each phase ends with a **gate**. Honest results only; the 2025+ historical holdout is consumed, so new ideas are tested forward only.
 
 ---
 
-## Phase 1: Price and universe ingestion
-- [ ] Run S&P 500 universe load; snapshot daily
-- [ ] Backfill ~10 years of daily prices (US)
-- [ ] Data-quality checks: missing days vs exchange calendar, gaps, split anomalies, zero volume
-- [ ] Add index/ETF/macro-proxy series: SPY, QQQ, sector ETFs, VIX
-- [ ] Trading calendar module (`XNYS`, `XTAE`) used by all jobs
+## Phase 0: Environment: DONE
+- [x] Layout, pyproject, uv + .venv, DuckDB schema (point-in-time)
+- [x] `.env` for keys, `.env.example`
+- [x] git repo (2 commits; latest work uncommitted: config/llm.yaml, scripts/apply_spotcheck.py)
 
-**Gate:** quality report shows <1% missing bars; spot-check 10 tickers against a second source.
+## Phase 1: Prices and universe: DONE
+- [x] S&P 500 universe, ~10y daily prices, quality checks, Tiingo cross-check, NYSE calendar, benchmarks
 
----
+## Phase 2: Features and baseline backtest: DONE
+- [x] 60 features, backtester with costs, walk-forward ML
+- Result: technicals and ML show **no edge**; earnings-reaction rule **not confirmed** on the holdout (holdout now used up)
 
-## Phase 2: Technical features and baseline backtest
-- [ ] Feature module: returns, ATR, RSI, MACD, MA structure, relative strength vs index/sector, volume anomalies, breakout/base detection, swing-point support/resistance
-- [ ] Feature table in DuckDB, computed point-in-time (only data up to t)
-- [ ] Backtester: next-bar execution, costs and slippage, weekly holding period, ATR stops
-- [ ] Metrics: Sharpe, Sortino, max drawdown, hit rate, payoff, turnover; benchmark vs buy-and-hold
-- [ ] Reserve an untouched holdout period (never tuned on)
+## Phase 3: Text ingestion: DONE (gate partly open)
+- [x] News RSS/Yahoo, SEC filings (per-company), FRED, dedup, ticker linking, embeddings
+- [x] Freshness monitor
+- [ ] Gate: 2+ weeks of continuous ingestion without gaps (only just started)
 
-**Gate:** baseline results exist and are honest. If technicals alone show no edge after costs, that's the number news must beat.
+## Phase 4: LLM layer: MOSTLY DONE
+- [x] `llm.py`: retries, cache, cost log, hard $1/day cap
+- [x] Step 1: catalyst extractor (DeepSeek, JSON)
+- [x] Step 2: plain-code verifier (quote must be in source, ticker must be linked)
+- [x] Step 3: evaluation set labeled. Flash **84.5%**, Pro **89.5%** (you checked 20 rows, 90% agreement with Claude)
+- [x] Fix ticker linking: item must name the company (prompt v2 + `about_tickers`, skips the LLM call otherwise)
+- [x] Added `financing` event type (prompt v2)
+- [x] Re-eval under v2 on the same 111 items: Flash 94.5%, Pro 93.0% (tuned on these items, so optimistic; Pro now misses 5 real catalysts). Needs a fresh unseen sample
+- [x] Step 4 built (src/market_agent/agent/advisor.py, scripts/agent_run.py), wired into the scheduler; messages stay OFF until you create data/AGENT_ENABLED
+- [ ] Macro/regime agent (later, optional)
 
----
+## Phase 5: Synthesis, risk, reports: PARTLY DONE
+- [x] Hard-coded risk layer (1% risk, ATR stop, 10% max position, 10 positions max)
+- [x] Pre-open / post-close / hourly Telegram messages, price context lines
+- [x] Score formula + trend/liquidity/freshness/regime filters (frozen in the pre-registration)
+- [x] Each BUY idea shows price, reason, size, stop, target
+- [ ] Critic pass on top ideas (Pro): "what would break this?"
 
-## Phase 3: Text ingestion (news, macro, filings)
-- [ ] RSS ingest (Fed, BLS, SEC, Reuters/other permitted feeds)
-- [ ] GDELT, FRED, SEC EDGAR jobs
-- [ ] Dedup near-identical articles, entity linking to tickers/sectors, source reliability weights
-- [ ] `documents` table with `published_at` AND `ingested_at`
-- [ ] Embeddings + vector index (DuckDB VSS or a local store)
-- [ ] Check licensing and ToS for each source
+## Phase 6: Automation: PARTLY DONE
+- [x] Scheduler (APScheduler, NYSE hours, holidays), cost and freshness alerts
+- [x] Scheduler restarted 2026-11-14 (next run Mon 08:30 ET)
+- [x] Auto-start at Windows logon (Startup folder: MarketAgentScheduler.vbs). Untested across a reboot; PC sleep still stops it
+- [ ] Gate: 2 weeks unattended with no missed reports
+- [ ] Cloud server decision, only if forward results are profitable
 
-**Gate:** 2+ weeks of continuous ingestion with no silent gaps; freshness alert works.
-
----
-
-## Phase 4: LLM layer (DeepSeek)
-- [ ] `llm.py` wrapper: client, retries, caching by content hash, cost logging, model-agnostic interface
-- [ ] News/catalyst agent: JSON schema output (ticker/theme, catalyst, direction, magnitude, confidence, evidence IDs)
-- [ ] Verifier: reject output with no evidence or quotes that don't appear in the source
-- [ ] Hand-label ~200 items as an evaluation set; measure accuracy
-- [ ] Macro/regime agent (risk-on/off, rate path)
-
-**Gate:** catalyst extractor reaches an agreed accuracy on the labeled set; zero uncited claims in output.
-
----
-
-## Phase 5: Synthesis, risk and reports
-- [ ] Scoring: transparent formula or small calibrated model combining technical, news and regime signals
-- [ ] Trade card: direction, thesis, conviction, entry, stop, targets, horizon, invalidation
-- [ ] Critic pass (what would break the thesis)
-- [ ] Risk layer (hard-coded, no LLM override): position size, sector and correlation caps, event blackouts, drawdown breaker
-- [ ] Report templates (Markdown/HTML): pre-open and post-close (US)
-- [ ] Pre-open: overnight moves, futures, calendar, new catalysts. Post-close: what happened, setup status, levels for tomorrow
-
-**Gate:** both reports generate end-to-end from the database with citations.
-
----
-
-## Phase 6: Automation and monitoring
-- [ ] Scheduler (cron/APScheduler) with timezone-aware triggers per market and holidays
-- [ ] Hosting decision: GitHub Actions or a small VPS (WSL sleeps when the PC is off)
-- [ ] Delivery: email, Telegram or file output
-- [ ] Monitoring: data freshness, job failures, API cost, feature drift
-
-**Gate:** 2 weeks of unattended daily runs with no missed reports.
-
----
-
-## Phase 7: Evaluation and feedback loop
-- [ ] Outcome tracker: after each card's horizon, record hit target / hit stop / return
-- [ ] Forward (paper) track record; compare against Phase 2 baseline
+## Phase 7: Evaluation (forward test): STARTED 2026-11-13
+- [x] Ledger (`paper_signals`) and outcome tracker
+- [x] Pass criteria written before any idea: docs/PRE_REGISTRATION_agent_catalyst.md
+- [x] Every SENT BUY idea is logged (paper_signals status 'idea' + agent_ideas); `scripts/forward_report.py` scores them vs the pre-registered criteria
 - [ ] Ablation: does news add value over technicals alone?
-- [ ] Feed historical hit rates back into scoring and confidence
-- [ ] Caution: LLM may remember historical outcomes, so rely on forward testing, not historical LLM backtests
+- [ ] Gate: 3 months of forward results before any real money
 
-**Gate:** at least 3 months of forward results before any real money.
-
----
-
-## Phase 8: Specialization (optional, later)
-- [ ] LoRA fine-tune for output format, catalyst taxonomy and sentiment calibration, using accumulated labeled data
-- [ ] Optional paper-trading broker integration
-- [ ] Portfolio-level features, long-term investment view
+## Phase 8: Optional, later
+- [ ] Fine-tune on accumulated labels, Alpaca auto-orders (paper, only with your OK), long-term view
 
 ---
 
-## Suggested order and rough effort
-
-| Phase | Effort | Depends on |
-|---|---|---|
-| 1 Prices | 1-2 days | Phase 0 |
-| 2 Features + backtest | 3-5 days | 1 |
-| 3 Text ingestion | 3-5 days | 1 (can overlap with 2) |
-| 4 LLM layer | 4-6 days | 3 |
-| 5 Synthesis + reports | 4-6 days | 2, 4 |
-| 6 Automation | 2-3 days | 5 |
-| 7 Evaluation | ongoing | 6 |
-| 8 Fine-tuning | later | 7 |
+## Step 4 in detail (what we build next)
+1. **Daily scan of all 503 stocks:** Flash reads every new news item (~$0.15-0.30/day), verifier checks each answer.
+2. **Score each stock:** direction x size x confidence x source reliability x recency, then filter by trend, liquidity, not overheated, ATR.
+3. **Pro re-checks top ~20** candidates and anything you hold (~$0.05-0.10/day).
+4. **Telegram:** BUY ideas (reason, stop, target, size), SELL/avoid flags for held stocks, important updates. Labeled "idea to research, unproven".
+5. **Log every idea** to the ledger for the forward test.

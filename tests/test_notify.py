@@ -1,0 +1,43 @@
+import pandas as pd
+from market_agent import notify as n
+
+def _pos(**kw):
+    base = dict(ticker="AAA", entry_px=100.0, stop_px=95.0, target_px=110.0)
+    return pd.DataFrame([{**base, **kw}])
+
+def test_actions():
+    q = lambda p: {"AAA": dict(last=p, prev_close=100.0, chg_pct=0.0)}
+    assert n.position_rows(_pos(), q(103.0), {"AAA": 3})[0]["action"] == "HOLD"
+    assert n.position_rows(_pos(), q(94.9), {"AAA": 3})[0]["note"] == "stop level hit"
+    assert n.position_rows(_pos(), q(110.5), {"AAA": 3})[0]["note"] == "target reached"
+    r = n.position_rows(_pos(), q(103.0), {"AAA": 9})[0]
+    assert r["action"] == "SELL" and "day 10" in r["note"]
+    assert n.position_rows(_pos(), {}, {})[0]["note"] == "no live quote"        # never crash without a quote
+
+def test_message_is_short_and_decisive():
+    buys = pd.DataFrame([dict(ticker="NEWCO", shares=120, ref_close=50.0, atr=1.5)])
+    pos = n.position_rows(pd.concat([_pos(), _pos(ticker="BBB", entry_px=20.0, stop_px=19.0, target_px=22.0)]),
+                          {"AAA": dict(last=94.0, prev_close=97.0, chg_pct=-3.1), "BBB": dict(last=20.5, prev_close=20.0, chg_pct=2.5)}, {"AAA": 4, "BBB": 4})
+    m = n.format_message("post_close", "11/13", dict(spy=0.4, vix=17.5, regime="risk-on"), buys, pos, [])
+    assert "BUY:" in m and "NEWCO" in m and "SELL:" in m and "AAA" in m and "HOLD:" in m and "BBB" in m
+    assert len(m) < 900, len(m)
+    none = n.format_message("hourly", "10:30 ET", dict(spy=-0.1), buys.iloc[0:0], [], [])
+    assert "SELL: nothing" in none and "no open positions" in none
+
+def test_hourly_signature_only_changes():
+    e = pd.DataFrame(columns=["ticker"])
+    s1 = n.signature(e, [], []); assert s1 == n.signature(e, [], [])
+    assert s1 != n.signature(e, [], ["AAA: [legal] lawsuit"])
+
+
+def test_context_lines():
+    import numpy as np
+    idx = pd.date_range("2026-01-01", periods=2)
+    mk = lambda v: pd.DataFrame({"AAA": [v, v]}, index=idx)
+    F = {"close_vs_sma50": mk(0.05), "close_vs_sma200": mk(0.10), "rsi14": mk(75.0), "dist_resist20": mk(-0.02),
+         "dist_support20": mk(0.06), "atr14_pct": mk(0.021), "rvol_10d": mk(0.40), "rvol_63d": mk(0.25)}
+    c = n.context_lines(F, ["AAA", "MISSING"])
+    assert "uptrend" in c["AAA"] and "overbought" in c["AAA"] and "2.0% below 20d high" in c["AAA"] and "volatility rising" in c["AAA"]
+    assert c["MISSING"] is None                                                   # never crash on missing data
+    m = n.format_message("post_close", "11/13", {}, pd.DataFrame(columns=["ticker"]), n.position_rows(_pos(), {"AAA": dict(last=101.0, prev_close=100.0, chg_pct=1.0)}, {"AAA": 2}), [], ctx=c)
+    assert "↳ uptrend" in m and "not a forecast" in m

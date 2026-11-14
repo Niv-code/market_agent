@@ -106,3 +106,29 @@ def store_macro(con, series_id: str, obs: list[tuple]) -> int:
 
 def log_run(con, job: str, t0, rows: int, status: str, detail: str | None = None):
     con.execute("INSERT INTO ingest_log VALUES (?,?,?,?,?,?)", [job, t0, now_utc(), rows, status, detail])
+
+
+def save_earnings_events(con, ev: list) -> int:
+    """New 8-K item-2.02 accessions -> sec_earnings_events (also how we know when each company last reported)."""
+    if not ev: return 0
+    df = pd.DataFrame(ev, columns=["ticker", "all_tickers", "cik", "accession", "filing_date", "accepted_at", "items"])
+    df["ingested_at"] = now_utc(); con.register("evn", df)
+    return len(con.execute("""INSERT INTO sec_earnings_events SELECT * FROM evn
+        WHERE accession NOT IN (SELECT accession FROM sec_earnings_events) RETURNING 1""").fetchall())
+
+BODY_ITEMS = r"Item (1\.01|1\.03|2\.01|2\.02|2\.05|2\.06|3\.02|4\.02|5\.02|8\.01)"
+
+def fetch_missing_bodies(con, ua: str, days=3, limit=80) -> dict:
+    """Download the press-release text for recent 8-Ks that carry news (not just Reg FD / exhibits-only filings)."""
+    from .fetch import filing_text
+    rows = con.execute("""SELECT d.doc_id, d.url FROM documents d WHERE d.source='sec_8-K'
+        AND d.published_at >= now()::TIMESTAMP - to_days(?) AND regexp_matches(d.summary, ?)
+        AND NOT EXISTS (SELECT 1 FROM doc_bodies b WHERE b.doc_id=d.doc_id) ORDER BY d.published_at DESC LIMIT ?""",
+        [days, BODY_ITEMS, limit]).fetchall()
+    ok = bad = 0
+    for doc_id_, url in rows:
+        try: kind, text = filing_text(url, ua)
+        except Exception: kind, text = "failed", ""; bad += 1
+        else: ok += 1
+        con.execute("INSERT OR REPLACE INTO doc_bodies VALUES (?,?,?,?)", [doc_id_, kind, text, now_utc()])
+    return {"bodies_fetched": ok, "bodies_failed": bad}

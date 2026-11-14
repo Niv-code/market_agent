@@ -169,3 +169,36 @@ def fetch_sec_recent(cik_map: dict[int, list[str]], ua: str, since: datetime, wo
         for d, e, f in ex.map(one, cik_map.items()):
             docs += d; ev += e; failed += f
     return docs, ev, failed
+
+
+# ------------------------------------------------------------------ SEC filing text (press releases)
+import re as _re
+
+def _get_text_limited(url: str, ua: str) -> str:
+    with _rl_lock:
+        wait = _rl_last[0] + 0.125 - time.time()
+        if wait > 0: time.sleep(wait)
+        _rl_last[0] = time.time()
+    r = requests.get(url, headers={"User-Agent": ua}, timeout=30); r.raise_for_status(); return r.text
+
+def pick_exhibit(names: list[str]) -> str | None:
+    """The earnings/press-release exhibit (EX-99.1) of an 8-K, if it has one."""
+    ok = [n for n in names if n.lower().endswith((".htm", ".html", ".txt")) and _re.search(r"(?i)ex-?99[._-]?1|exhibit[_-]?99|ex99", n)]
+    return sorted(ok)[0] if ok else None
+
+def strip_cover(text: str) -> str:
+    """8-K main documents open with a long cover page; start at the first 'Item x.xx' heading."""
+    m = _re.search(r"Item\s+\d\.\d\d", text)
+    return text[m.start():] if m else text
+
+def filing_text(url_primary: str, ua: str, max_chars=4000) -> tuple[str, str]:
+    """(kind, text) for one 8-K: the EX-99.1 press release when present, else the filing's own body."""
+    from .enrich import clean
+    base, primary = url_primary.rsplit("/", 1)
+    try:
+        names = [i["name"] for i in _get_limited(base + "/index.json", ua)["directory"]["item"]]
+    except Exception:
+        names = []
+    ex = pick_exhibit(names)
+    txt = clean(_get_text_limited(f"{base}/{ex or primary}", ua))
+    return ("press_release", txt[:max_chars]) if ex else ("filing", strip_cover(txt)[:max_chars])

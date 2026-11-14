@@ -1,0 +1,10 @@
+# Model IDs are PLACEHOLDERS until verified with scripts/llm_check.py (lists what the API actually accepts).
+base_url: https://api.deepseek.com
+models:
+  bulk: deepseek-flash        # cheap: tagging, simple classification
+  deep: deepseek-v4-pro       # expensive: judging important items
+daily_cap_usd: 1.00
+# USD per 1M tokens. The BUDGET always uses PEAK rates (conservative: real cost is <= what we log).
+prices:
+  deepseek-flash:   {hit: 0.006, miss: 0.30, out: 1.20}
+  deepseek-v4-pro:  {hit: 0.044, miss: 1.32, out: 3.96}

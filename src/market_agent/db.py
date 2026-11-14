@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE TABLE IF NOT EXISTS doc_embeddings (
     doc_id VARCHAR PRIMARY KEY, model VARCHAR, vec FLOAT[]
 );
+CREATE TABLE IF NOT EXISTS doc_bodies (            -- full text of SEC filings / press releases (documents.summary is only item codes)
+    doc_id VARCHAR PRIMARY KEY, kind VARCHAR, body VARCHAR, fetched_at TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS macro_series (
     series_id VARCHAR, obs_date DATE, value DOUBLE, ingested_at TIMESTAMP,
     PRIMARY KEY (series_id, obs_date, ingested_at)

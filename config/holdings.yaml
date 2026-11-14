@@ -1,0 +1,3 @@
+# Stocks you actually own (real or paper). The agent never suggests a BUY for these; it watches them for
+# SELL-REVIEW / UPDATE news instead. Example:  tickers: [AAPL, MSFT]
+tickers: []

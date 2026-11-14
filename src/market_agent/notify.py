@@ -1,0 +1,141 @@
+"""Short bottom-line Telegram messages: BUY / SELL / HOLD, price moves, and only-on-change hourly alerts."""
+from __future__ import annotations
+import hashlib, requests
+import pandas as pd
+from . import env
+
+BAD_EVENTS = {"bankruptcy", "legal", "restructuring", "management", "accounting_restatement", "guidance", "m&a"}
+
+# ------------------------------------------------------------------ transport
+def tg_send(text: str, doc_path: str | None = None) -> bool:
+    tok, chat = env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")
+    if not (tok and chat):
+        print("[telegram not configured -> printing]\n" + text); return False
+    api = f"https://api.telegram.org/bot{tok}"
+    r = requests.post(f"{api}/sendMessage", data={"chat_id": chat, "text": text[:4000]}, timeout=20)
+    if doc_path:
+        with open(doc_path, "rb") as f:
+            requests.post(f"{api}/sendDocument", data={"chat_id": chat}, files={"document": f}, timeout=60)
+    return r.ok
+
+# ------------------------------------------------------------------ intraday quotes
+def get_quotes(symbols: list[str]) -> dict:
+    """{symbol: {last, prev_close, chg_pct}} via Alpaca market data (free IEX feed); Yahoo as fallback."""
+    out = {}
+    syms = sorted(set(symbols))
+    if not syms: return out
+    try:
+        r = requests.get("https://data.alpaca.markets/v2/stocks/snapshots", timeout=20,
+                         params={"symbols": ",".join(syms), "feed": "iex"},
+                         headers={"APCA-API-KEY-ID": env.get("ALPACA_API_KEY"), "APCA-API-SECRET-KEY": env.get("ALPACA_SECRET_KEY")})
+        r.raise_for_status()
+        for s, d in r.json().items():
+            last = (d.get("latestTrade") or {}).get("p"); prev = (d.get("prevDailyBar") or {}).get("c")
+            bar = d.get("dailyBar") or {}
+            if last and prev: out[s] = dict(last=last, prev_close=prev, chg_pct=100 * (last / prev - 1),
+                                            open=bar.get("o"), bar_date=(bar.get("t") or "")[:10])
+    except Exception:
+        pass
+    miss = [s for s in syms if s not in out]
+    if miss:
+        try:
+            import yfinance as yf
+            for s in miss:
+                fi = yf.Ticker(s).fast_info
+                out[s] = dict(last=fi["last_price"], prev_close=fi["previous_close"],
+                              chg_pct=100 * (fi["last_price"] / fi["previous_close"] - 1))
+        except Exception:
+            pass
+    return out
+
+# ------------------------------------------------------------------ decisions (pure functions)
+def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list[dict]:
+    """One row per open paper position with the action to take NOW."""
+    rows = []
+    for p in open_pos.itertuples():
+        q = quotes.get(p.ticker)
+        if not q: rows.append(dict(ticker=p.ticker, action="HOLD", note="no live quote", last=None, day=None, since=None)); continue
+        last = q["last"]; since = 100 * (last / p.entry_px - 1); held = days_held.get(p.ticker, 0)
+        if last <= p.stop_px: action, note = "SELL", "stop level hit"
+        elif last >= p.target_px: action, note = "SELL", "target reached"
+        elif held >= 9: action, note = "SELL", "time exit at today's close (day 10)"
+        else:
+            action, note = "HOLD", f"stop {p.stop_px:.2f} / target {p.target_px:.2f}"
+        rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since))
+    return rows
+
+def context_lines(F: dict, tickers: list[str]) -> dict:
+    """One compact descriptive line per ticker from the last daily close. Context, NOT a forecast."""
+    out = {}
+    for t in tickers:
+        try:
+            g = lambda k: float(F[k].iloc[-1][t])
+            c50, c200, rsi = g("close_vs_sma50"), g("close_vs_sma200"), g("rsi14")
+            trend = "uptrend" if c50 > 0 and c200 > 0 else ("downtrend" if c50 < 0 and c200 < 0 else "mixed trend")
+            mom = f"overbought, RSI {rsi:.0f}" if rsi > 70 else (f"oversold, RSI {rsi:.0f}" if rsi < 30 else f"RSI {rsi:.0f}")
+            res, sup = g("dist_resist20"), g("dist_support20")
+            lvl = (f"{abs(100*res):.1f}% below 20d high" if res < 0 else "at/above 20d high") + f", {100*sup:.1f}% above 20d low"
+            vol = f"moves ~{100*g('atr14_pct'):.1f}%/day" + (" (volatility rising)" if g("rvol_10d") > 1.3 * g("rvol_63d") else "")
+            out[t] = f"{trend}, {mom}, {lvl}, {vol}"
+        except Exception:
+            out[t] = None
+    return out
+
+def _arrow(x): return "▲" if x is not None and x > 0 else ("▼" if x is not None and x < 0 else "•")
+
+def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: list[dict], alerts: list[str],
+                   record: str | None = None, ctx: dict | None = None) -> str:
+    ctx = ctx or {}
+    c = lambda t: [f"    ↳ {ctx[t]}"] if ctx.get(t) else []
+    spy, vix = market.get("spy"), market.get("vix")
+    head = {"pre_open": "🌅 PRE-OPEN", "hourly": "🔔", "post_close": "📊 CLOSE"}[kind] + f" {when}"
+    mk = []
+    if spy is not None: mk.append(f"SPY {spy:+.1f}%")
+    if vix is not None: mk.append(f"VIX {vix:.1f}")
+    if market.get("regime"): mk.append(market["regime"])
+    L = [head + (" · " + " · ".join(mk) if mk else "")]
+    if kind != "hourly" or len(buys):
+        if len(buys):
+            L.append("BUY:")
+            for b in buys.itertuples():
+                L.append(f" ▸ {b.ticker} — ~{b.shares:.0f} sh, stop {b.ref_close-2*b.atr:.2f}, target {b.ref_close+4*b.atr:.2f}")
+                L += c(b.ticker)
+        else:
+            L.append("BUY: nothing today")
+    sells = [p for p in pos if p["action"] == "SELL"]; holds = [p for p in pos if p["action"] != "SELL"]
+    if sells:
+        L.append("SELL:")
+        for p in sells:
+            L.append(f" ▸ {p['ticker']} — {p['note']}" + ("" if p["last"] is None else f" (${p['last']:.2f}, {p['since']:+.1f}% since entry)"))
+            L += c(p["ticker"])
+    else:
+        L.append("SELL: nothing")
+    if holds:
+        L.append("HOLD:")
+        for p in holds:
+            L.append(f" {_arrow(p['day'])} {p['ticker']}" + ("" if p["last"] is None else f" ${p['last']:.2f}  {p['day']:+.1f}% today, {p['since']:+.1f}% since entry"))
+            L += c(p["ticker"])
+    elif not sells:
+        L.append("HOLD: no open positions")
+    for a in alerts[:3]: L.append("⚠ " + a)
+    if record: L.append(record)
+    if ctx and any(ctx.values()): L.append("↳ = context from the last close, not a forecast.")
+    if kind != "hourly" and len(buys): L.append("Paper only. This rule was not confirmed out-of-sample.")
+    return "\n".join(L)
+
+def signature(buys: pd.DataFrame, pos: list[dict], alerts: list[str]) -> str:
+    """Hourly messages are sent only when this changes (new action, new alert, new buy)."""
+    key = "|".join(sorted(f"B:{t}" for t in buys.ticker) + sorted(f"{p['ticker']}:{p['action']}" for p in pos if p["action"] == "SELL") + sorted(alerts))
+    return hashlib.sha1(key.encode()).hexdigest()
+
+def held_news_alerts(con, tickers: list[str], since_hours=2) -> list[str]:
+    if not tickers: return []
+    d = con.execute("""SELECT ticker, title, event_type, source FROM (
+          SELECT unnest(tickers) ticker, title, event_type, source, reliability, published_at FROM documents
+          WHERE ingested_at >= now()::TIMESTAMP - to_hours(?)) WHERE ticker IN (SELECT unnest(?))
+          ORDER BY reliability DESC, published_at DESC LIMIT 12""", [since_hours, tickers]).df()
+    out = []
+    for r in d.itertuples():
+        if r.event_type in BAD_EVENTS or r.source.startswith("sec_"):
+            out.append(f"{r.ticker}: [{r.event_type}] {r.title[:80]}")
+    return out
