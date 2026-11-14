@@ -162,6 +162,8 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
             if sh < 1: out["blocked"].append({**item, "why": "position size < 1 share"}); continue
             out["buy"].append({**item, "price": c["price"], "atr": atr, "shares": sh,
                                "stop": c["price"] - p.atr_stop * atr, "target": c["price"] + p.atr_target * atr})
+        elif r.score >= NEAR_MIN and r.n_conf > 0:                       # confirmed but below the bar: research note only
+            out["near"].append({**item, "why": f"score {r.score:.2f} is below the {MIN_SCORE:.2f} bar" if r.score < MIN_SCORE else "needs a stronger catalyst (magnitude >= 3)"})
         elif (r.unconfirmed >= MIN_SCORE and r.ticker not in recent_buys and c and filter_reason(c, p) is None
               and (last_earn is None or not stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None)))):
             out["watch"].append({**item, "score": r.unconfirmed})          # Flash saw it, Pro did not confirm: look, don't buy
