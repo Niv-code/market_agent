@@ -128,7 +128,7 @@ nohup .venv/bin/python scripts/scheduler.py >> logs/scheduler.out 2>&1 &
 |---|---|
 | `data/AGENT_ENABLED` (empty file) | Present = the agent sends Telegram messages and logs ideas. Delete it to silence the agent. |
 | `data/AUTO_PAPER_ORDERS` (empty file) | Present = BUY ideas also become Alpaca **paper** bracket orders (stop + target) with a 10-session exit. Off by default. |
-| `config/holdings.yaml` | Stocks you own *outside* the Alpaca paper account (real money, another broker). Alpaca paper positions are read automatically. |
+| `config/holdings.yaml` (private, git-ignored; copy from `holdings.example.yaml`) | Stocks you own *outside* the Alpaca paper account (real money, another broker). Alpaca paper positions are read automatically. |
 | `config/llm.yaml` | Models, prices and the **$1/day** spending cap (enforced before every call). |
 
 Positions you buy by hand in the Alpaca paper account are picked up within about 15 minutes. They get price alerts with the standard
@@ -160,7 +160,7 @@ src/market_agent/
   features.py (60 technical features)  backtest.py  events.py  live.py (paper ledger, reports)  notify.py (Telegram)
   llm.py (DeepSeek client, cache, cost cap)  broker.py (Alpaca paper)  db.py (DuckDB schema)  calendar.py  quality.py
 scripts/       everything you run by hand or the scheduler runs (see tables above)
-config/        llm.yaml, holdings.yaml, markets.yaml, benchmarks.yaml
+config/        llm.yaml, markets.yaml, benchmarks.yaml, holdings.example.yaml (your real holdings.yaml stays local, git-ignored)
 docs/          PRE_REGISTRATION_agent_catalyst.md
 deploy/        files to run the scheduler on a 24/7 server
 tests/         44 tests: no-lookahead, verifier, scoring, filters, forward test, orders, Telegram, budget

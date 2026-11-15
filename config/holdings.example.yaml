@@ -1,0 +1,5 @@
+# TEMPLATE. Copy this file to config/holdings.yaml (which is git-ignored and never uploaded) and list your tickers there.
+# Stocks you own OUTSIDE the Alpaca paper account (real money, another broker). Alpaca paper positions are read automatically.
+# The agent never suggests a BUY for these; it watches them for SELL-REVIEW / UPDATE news instead.
+# Example:  tickers: [AAPL, MSFT]
+tickers: []
