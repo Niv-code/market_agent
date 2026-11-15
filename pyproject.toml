@@ -9,7 +9,16 @@ dependencies = [
   "exchange-calendars>=4.5",
   "pyyaml>=6.0",
   "requests>=2.31",
+  "numpy>=2.0",
+  "scikit-learn>=1.5",
+  "lightgbm>=4.0",
+  "fastembed>=0.3",
+  "feedparser>=6.0",
+  "apscheduler>=3.10,<4",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
 
 [build-system]
 requires = ["setuptools>=68"]
