@@ -9,21 +9,6 @@ Telegram. It trades **paper money only** (Alpaca demo account). It is a research
 **Nobody has shown that it can, and neither has this project yet.** Everything below is built so the answer comes from data, not hope.
 
 ---
-
-## Where we stand (honest status)
-
-| Question | Answer so far |
-|---|---|
-| Do price-based rules (trends, indicators, machine learning) beat the market? | **No.** Both the baseline backtests and the walk-forward ML were about equal to or worse than just holding SPY. |
-| Does the "buy after a strong earnings reaction" rule work? | **Not confirmed.** It passed on 2016-24 data, then failed the one-shot test on the untouched 2025+ data (Sharpe 1.00 vs 1.30 for random earnings events). That test is now used up. |
-| Does the AI read news correctly? | **Mostly.** On a fresh, never-seen sample of 50 items: Flash 88%, Pro 98% (small sample; labels first drafted by Claude, 20 rows spot-checked by the owner with 100% agreement). |
-| Do the agent's BUY ideas make money? | **Unknown.** This is what the forward test measures, starting from the first idea it sends. |
-
-The only honest benchmark is **holding SPY** (the S&P 500 index fund). Any idea has to beat that after costs.
-There is no real-money step until the forward test passes *and* three further months of results exist.
-
----
-
 ## How the agent decides to suggest a stock
 
 ```
