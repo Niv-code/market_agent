@@ -1,9 +1,32 @@
-.venv/
-data/
-__pycache__/
-*.egg-info/
+# --- secrets (never commit) ---
 .env
-logs/
+.env.*
+!.env.example
+*.pem
+*.key
 
-# personal: your real holdings (copy config/holdings.example.yaml to this name)
+# --- personal: your real holdings (copy config/holdings.example.yaml to this name) ---
 config/holdings.yaml
+
+# --- local data and outputs (back these up yourself) ---
+data/
+logs/
+reports/
+nohup.out
+*.duckdb
+*.duckdb.wal
+*.log
+
+# --- Python / tooling ---
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.coverage
+.ipynb_checkpoints/
+
+# --- editor / OS ---
+.vscode/
+.idea/
+.DS_Store
