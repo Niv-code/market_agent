@@ -64,6 +64,13 @@ def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list
         rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since))
     return rows
 
+def atr_abs(P: dict, t: str, n=14) -> float:
+    """14-day Wilder ATR in dollars (adjusted OHLC scaled to the raw price). Works for any ticker with price history, ETFs too."""
+    H, L, C = P["H"][t], P["L"][t], P["C"][t]; prev = C.shift()
+    tr = pd.concat([H - L, (H - prev).abs(), (L - prev).abs()], axis=1).max(axis=1)
+    a = tr.ewm(alpha=1 / n, adjust=False, min_periods=n).mean().iloc[-1]
+    return float(a / C.iloc[-1] * P["Craw"][t].iloc[-1])
+
 def broker_position_rows(positions: list[dict], atr: dict, known: set, atr_stop=2.0, atr_target=4.0) -> pd.DataFrame:
     """Positions opened by hand in Alpaca (not in the paper ledger) -> rows with the standard stop/target (2 / 4 ATR from entry).
     A position without a usable ATR is skipped (no alert is better than a wrong one)."""

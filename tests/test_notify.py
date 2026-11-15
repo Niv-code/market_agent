@@ -51,3 +51,11 @@ def test_broker_position_rows_stop_target_from_entry_and_skips_known_or_bad_atr(
     r = rows.iloc[0]; assert (r.entry_px, r.stop_px, r.target_px) == (100.0, 96.0, 108.0)
     acts = {x["ticker"]: x["action"] for x in n.position_rows(rows, {"AAA": dict(last=95.0, chg_pct=-1.0)}, {})}
     assert acts["AAA"] == "SELL"                                         # below the 2 ATR stop -> alert
+
+
+def test_atr_abs_works_for_an_etf_style_ticker_without_sector_data():
+    import numpy as np
+    idx = pd.bdate_range("2026-01-01", periods=60); c = pd.Series(100.0 + np.arange(60) * 0.0, idx)
+    P = {"H": pd.DataFrame({"SPY": c + 1.0}), "L": pd.DataFrame({"SPY": c - 1.0}), "C": pd.DataFrame({"SPY": c}), "Craw": pd.DataFrame({"SPY": c})}
+    for k in P: P[k].index = idx
+    assert abs(n.atr_abs(P, "SPY") - 2.0) < 1e-6                         # high-low range 2 every day -> ATR 2.0

@@ -30,9 +30,10 @@ try:
     from market_agent.broker import AlpacaPaper
     broker_pos = AlpacaPaper().positions()
     if broker_pos:
-        sector = ft.load_sector_map(con); names = [x["symbol"] for x in broker_pos if x["symbol"] in sector]
-        Fm = ft.compute(P, names, sector) if names else {}
-        atr = {t: float(Fm["atr14_pct"].iloc[-1][t] * Fm["price_raw"].iloc[-1][t]) for t in names}
+        atr = {}
+        for x in broker_pos:
+            try: atr[x["symbol"]] = n.atr_abs(P, x["symbol"])          # any ticker we hold price history for (stocks and ETFs like SPY)
+            except Exception: pass
         manual = n.broker_position_rows(broker_pos, atr, known=set(openp.ticker) | set(pend.ticker))
 except Exception as e:
     print(f"(Alpaca positions unavailable: {type(e).__name__})")
