@@ -4,7 +4,7 @@
     .venv/bin/python scripts/scheduler.py --once hourly   # run one job now (ignores market hours), then exit
 Jobs:  08:30 pre-open | 09:30,10:30,...,15:30 + 16:00 hourly scan | 16:35 post-close | every 15 min 07:10-19:55 SEC fast path + agent | Fri 17:00 weekly check.  Trading days only.
 """
-import argparse, subprocess, sys, threading, traceback
+import argparse, subprocess, sys, threading, time, traceback
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -71,11 +71,24 @@ a = ap.parse_args()
 if a.once: job(a.once, force=True)(); sys.exit(0)
 
 sched = BlockingScheduler(timezone=ET)
+_last_tick = [time.time()]
+
+def tick():
+    """Wakes the scheduler every 45 s. APScheduler's own wait uses a clock that STOPS while the PC sleeps, so without this it
+    would keep sleeping long after the PC wakes and silently miss jobs. Also reports any gap that overlapped a market day."""
+    now = time.time(); gap = now - _last_tick[0]; _last_tick[0] = now
+    if gap > 300:
+        t1 = datetime.fromtimestamp(now, ET); t0 = datetime.fromtimestamp(now - gap, ET)
+        log(f"gap of {gap/60:.0f} min detected (PC asleep or offline): {t0:%a %H:%M} -> {t1:%a %H:%M} ET")
+        if cal.is_session(pd.Timestamp(t1.date())) or cal.is_session(pd.Timestamp(t0.date())):
+            alert(f"⚠ Scheduler was frozen {gap/60:.0f} min ({t0:%a %H:%M} to {t1:%a %H:%M} ET), probably the PC slept. "
+                  f"Jobs in that window were skipped. Turn off Windows sleep while plugged in.")
 opts = dict(coalesce=True, max_instances=1, misfire_grace_time=1800)
 sched.add_job(job("pre_open"), CronTrigger(day_of_week="mon-fri", hour=8, minute=30, timezone=ET), id="pre_open", **opts)
 sched.add_job(job("hourly"), CronTrigger(day_of_week="mon-fri", hour="9-15", minute=30, timezone=ET), id="hourly_half", **opts)
 sched.add_job(job("hourly"), CronTrigger(day_of_week="mon-fri", hour=16, minute=0, timezone=ET), id="hourly_close", **opts)
 sched.add_job(job("post_close"), CronTrigger(day_of_week="mon-fri", hour=16, minute=35, timezone=ET), id="post_close", **opts)
+sched.add_job(tick, "interval", seconds=45, id="tick", coalesce=True, max_instances=1, misfire_grace_time=60)
 sched.add_job(job("fast"), CronTrigger(day_of_week="mon-fri", hour="7-19", minute="10,25,40,55", timezone=ET), id="fast", **opts)
 sched.add_job(job("weekly"), CronTrigger(day_of_week="fri", hour=17, minute=0, timezone=ET), id="weekly", **opts)
 if a.show:
