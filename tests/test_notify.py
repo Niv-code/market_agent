@@ -14,6 +14,17 @@ def test_actions():
     assert r["action"] == "SELL" and "day 10" in r["note"]
     assert n.position_rows(_pos(), {}, {})[0]["note"] == "no live quote"        # never crash without a quote
 
+def test_trail_advice_at_2_atr_is_a_message_only():
+    q = lambda p: {"AAA": dict(last=p, prev_close=100.0, chg_pct=1.0)}
+    assert n.position_rows(_pos(), q(104.9), {"AAA": 3})[0]["action"] == "HOLD"        # entry 100, ATR 2.5 -> trigger at 105
+    r = n.position_rows(_pos(), q(105.0), {"AAA": 3})[0]
+    assert r["action"] == "TRAIL" and "101.25" in r["note"]                              # entry + 0.5 ATR
+    assert n.position_rows(_pos(), q(110.5), {"AAA": 3})[0]["note"] == "target reached"  # target still wins
+    m = n.format_message("hourly", "10:30 ET", {}, pd.DataFrame(columns=["ticker"]), [r], [])
+    assert "SELL: nothing" in m and "consider moving your stop up to 101.25" in m
+    e = pd.DataFrame(columns=["ticker"])
+    assert n.signature(e, [r], []) != n.signature(e, [], [])                              # an hourly message is sent when it appears
+
 def test_message_is_short_and_decisive():
     buys = pd.DataFrame([dict(ticker="NEWCO", shares=120, ref_close=50.0, atr=1.5)])
     pos = n.position_rows(pd.concat([_pos(), _pos(ticker="BBB", entry_px=20.0, stop_px=19.0, target_px=22.0)]),

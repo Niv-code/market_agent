@@ -49,6 +49,8 @@ def get_quotes(symbols: list[str]) -> dict:
     return out
 
 # ------------------------------------------------------------------ decisions (pure functions)
+TRAIL_TRIGGER_ATR = 2.0     # price this many ATR above entry -> suggest raising the stop (a message only)
+TRAIL_STOP_ATR = 0.5        # ...to this many ATR above entry (just above break-even)
 def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list[dict]:
     """One row per open paper position with the action to take NOW."""
     rows = []
@@ -59,6 +61,9 @@ def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list
         if last <= p.stop_px: action, note = "SELL", "stop level hit"
         elif last >= p.target_px: action, note = "SELL", "target reached"
         elif held >= 9: action, note = "SELL", "time exit at today's close (day 10)"
+        elif last >= p.entry_px + TRAIL_TRIGGER_ATR * (atr := (p.target_px - p.entry_px) / 4.0):
+            # advice only: the agent never changes an order. Target is 4 ATR above entry, so ATR = (target - entry) / 4.
+            action, note = "TRAIL", f"+{TRAIL_TRIGGER_ATR:g} ATR reached: consider moving your stop up to {p.entry_px + TRAIL_STOP_ATR * atr:.2f}"
         else:
             action, note = "HOLD", f"stop {p.stop_px:.2f} / target {p.target_px:.2f}"
         rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since))
@@ -132,6 +137,7 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
         L.append("HOLD:")
         for p in holds:
             L.append(f" {_arrow(p['day'])} {p['ticker']}" + ("" if p["last"] is None else f" ${p['last']:.2f}  {p['day']:+.1f}% today, {p['since']:+.1f}% since entry"))
+            if p["action"] == "TRAIL": L.append(f"    ⬆ {p['note']}")
             L += c(p["ticker"])
     elif not sells:
         L.append("HOLD: no open positions")
@@ -143,7 +149,7 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
 
 def signature(buys: pd.DataFrame, pos: list[dict], alerts: list[str]) -> str:
     """Hourly messages are sent only when this changes (new action, new alert, new buy)."""
-    key = "|".join(sorted(f"B:{t}" for t in buys.ticker) + sorted(f"{p['ticker']}:{p['action']}" for p in pos if p["action"] == "SELL") + sorted(alerts))
+    key = "|".join(sorted(f"B:{t}" for t in buys.ticker) + sorted(f"{p['ticker']}:{p['action']}" for p in pos if p["action"] in ("SELL", "TRAIL")) + sorted(alerts))
     return hashlib.sha1(key.encode()).hexdigest()
 
 def held_news_alerts(con, tickers: list[str], since_hours=2) -> list[str]:

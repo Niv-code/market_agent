@@ -43,6 +43,8 @@ recent = {r[0] for r in con.execute("SELECT ticker FROM agent_ideas WHERE sent_a
 ideas = adv.build_ideas(scores, ctx, held, recent, equity, regime_on, last_earn=adv.last_earnings(con), now=now_utc,
                         next_earn=adv.expected_next_earnings(con))
 for b in ideas["buy"]: b["risk"] = adv.critic(con, b, notify=n.tg_send)              # informational: never changes what is sent
+try: adv.add_live_price(ideas["buy"], n.get_quotes([b["ticker"] for b in ideas["buy"]]))   # display only (pre-market gap)
+except Exception as e: print(f"(live price unavailable: {type(e).__name__})")
 macro = adv.macro_note(con, notify=n.tg_send) if a.kind == "pre_open" else None
 
 q = n.get_quotes(["SPY"]).get("SPY", {}); vix = None

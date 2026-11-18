@@ -200,6 +200,15 @@ def holdings(con) -> set:
 # ----------------------------------------------------------------------------- message
 def _short(s, n=70): s = (s or "").strip().rstrip("."); return s if len(s) <= n else s[:n - 1] + "…"
 
+GAP_SHOW_PCT = 0.5   # show the live price under a BUY idea when it differs from the last close by at least this much (display only)
+
+def add_live_price(buys: list[dict], quotes: dict) -> None:
+    """Attach the live price and its % gap vs the close the idea was priced on. Display only: never changes score, filters or levels."""
+    for b in buys:
+        q = quotes.get(b["ticker"]) or {}; last = q.get("last")
+        if last and last == last and b.get("price"):
+            b["now"] = float(last); b["gap_pct"] = 100 * (float(last) / b["price"] - 1)
+
 def format_message(kind: str, when: str, market: dict, ideas: dict, stats: dict | None = None, macro: str | None = None) -> str:
     head = {"pre_open": "🌅 AGENT PRE-OPEN", "hourly": "🧠 AGENT", "post_close": "📊 AGENT CLOSE"}[kind] + f" {when}"
     mk = [x for x in (f"SPY {market['spy']:+.1f}%" if market.get("spy") is not None else None,
@@ -210,6 +219,9 @@ def format_message(kind: str, when: str, market: dict, ideas: dict, stats: dict 
         for b in ideas["buy"]:
             L.append(f" ▸ {b['ticker']} ${b['price']:.2f} — {_short(b['reason'])} [{b['event']}, score {b['score']:.2f}]")
             L.append(f"    ~{b['shares']} sh, stop {b['stop']:.2f}, target {b['target']:.2f}")
+            g = b.get("gap_pct")
+            if g is not None and abs(g) >= GAP_SHOW_PCT:       # display only: levels above are NOT recalculated
+                L.append(f"    ⚡ now ${b['now']:.2f} ({g:+.1f}% vs the ${b['price']:.2f} close above)")
             if b.get("risk"): L.append(f"    ⚠ risk: {b['risk']}")
     else:
         L.append("BUY: no idea passed all checks")

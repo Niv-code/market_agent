@@ -121,3 +121,16 @@ def test_closest_candidates_are_listed_with_reasons_only_when_no_buy():
     assert down["near"][0]["why"] == "downtrend"
     assert "Closest candidates" in adv.format_message("post_close", "Mon", {}, down)
     assert "Closest candidates" not in adv.format_message("hourly", "10:30", {}, down)
+
+
+def test_live_price_gap_is_shown_but_changes_nothing_else():
+    b = dict(ticker="TXT", price=81.63, shares=122, stop=76.65, target=91.60, score=0.63, event="m&a", reason="Divestiture refocuses Textron.", title="8-K")
+    ideas = dict(buy=[b], watch=[], sell=[], update=[], blocked=[], near=[])
+    adv.add_live_price(ideas["buy"], {"TXT": dict(last=84.525)})
+    m = adv.format_message("hourly", "07:56 ET", {}, ideas)
+    assert "now $84.53" in m and "+3.5%" in m and "$81.63 close" in m
+    assert (b["price"], b["stop"], b["target"], b["shares"]) == (81.63, 76.65, 91.60, 122)      # levels untouched
+    q = dict(b); ideas2 = dict(buy=[q], watch=[], sell=[], update=[], blocked=[], near=[])
+    adv.add_live_price(ideas2["buy"], {"TXT": dict(last=81.70)})                                  # +0.1%: below the display threshold
+    assert "now $" not in adv.format_message("hourly", "10:30 ET", {}, ideas2)
+    adv.add_live_price([dict(ticker="ZZZ", price=10.0)], {})                                       # no quote: no crash
