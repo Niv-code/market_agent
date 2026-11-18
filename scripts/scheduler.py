@@ -49,6 +49,9 @@ def job(kind, force=False):
                 if kind == "fast":                       # SEC 8-Ks + press-release text, then the agent reads them (incl. after-hours earnings)
                     if sh(["scripts/sec_fast.py"], "sec_fast", timeout=900):
                         if not sh(["scripts/agent_run.py", "--kind", "hourly"], "agent fast", timeout=2400): alert("⚠ Scheduler: agent fast step failed.")
+                        # open positions (stop / target / +2 ATR advice) every 15 min in regular hours; it only sends when something is new
+                        if 9.5 <= now.hour + now.minute / 60 <= 16 and not sh(["scripts/notify_run.py", "--kind", "hourly"], "notify fast"):
+                            alert("⚠ Scheduler: position check (fast) failed.")
                     else: alert("⚠ Scheduler: SEC fast poll failed.")
                     return
                 if kind == "pre_open":
