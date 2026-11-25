@@ -25,6 +25,17 @@ def test_trail_advice_at_2_atr_is_a_message_only():
     e = pd.DataFrame(columns=["ticker"])
     assert n.signature(e, [r], []) != n.signature(e, [], [])                              # an hourly message is sent when it appears
 
+def test_hold_lines_show_levels_and_your_real_sell_order():
+    q = {"AAA": dict(last=101.0, prev_close=100.0, chg_pct=1.0)}
+    r = n.position_rows(_pos(), q, {"AAA": 3})[0]                       # entry 100, stop 95, target 110 -> ATR 2.5
+    r["order"] = n.order_text([dict(symbol="AAA", side="sell", type="trailing_stop", trail_price="4.65", stop_price="116.2")], "AAA")
+    m = n.format_message("hourly", "10:30 ET", {}, pd.DataFrame(columns=["ticker"]), [r], [])
+    assert "stop 95.00 · target 110.00 · +2 ATR at 105.00 → stop 101.25" in m
+    assert "your order: trailing stop $4.65 (stop now 116.20)" in m
+    assert n.order_text([], "AAA").startswith("⚠ no sell order")                                   # unprotected position is called out
+    assert n.order_text([dict(symbol="AAA", side="sell", type="stop", stop_price="95")], "AAA") == "stop 95.00"
+    assert n.order_text([dict(symbol="BBB", side="sell", type="stop", stop_price="95")], "AAA").startswith("⚠")   # other stock's order does not count
+
 def test_message_is_short_and_decisive():
     buys = pd.DataFrame([dict(ticker="NEWCO", shares=120, ref_close=50.0, atr=1.5)])
     pos = n.position_rows(pd.concat([_pos(), _pos(ticker="BBB", entry_px=20.0, stop_px=19.0, target_px=22.0)]),

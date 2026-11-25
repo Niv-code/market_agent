@@ -56,7 +56,8 @@ def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list
     rows = []
     for p in open_pos.itertuples():
         q = quotes.get(p.ticker)
-        if not q: rows.append(dict(ticker=p.ticker, action="HOLD", note="no live quote", last=None, day=None, since=None)); continue
+        lv = dict(entry=p.entry_px, stop=p.stop_px, target=p.target_px)      # levels, shown under every HOLD line
+        if not q: rows.append(dict(ticker=p.ticker, action="HOLD", note="no live quote", last=None, day=None, since=None, **lv)); continue
         last = q["last"]; since = 100 * (last / p.entry_px - 1); held = days_held.get(p.ticker, 0)
         if last <= p.stop_px: action, note = "SELL", "stop level hit"
         elif last >= p.target_px: action, note = "SELL", "target reached"
@@ -66,8 +67,23 @@ def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list
             action, note = "TRAIL", f"+{TRAIL_TRIGGER_ATR:g} ATR reached: consider moving your stop up to {p.entry_px + TRAIL_STOP_ATR * atr:.2f}"
         else:
             action, note = "HOLD", f"stop {p.stop_px:.2f} / target {p.target_px:.2f}"
-        rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since))
+        rows.append(dict(ticker=p.ticker, action=action, note=note, last=last, day=q["chg_pct"], since=since, **lv))
     return rows
+
+def order_text(orders: list[dict], ticker: str) -> str:
+    """What sell order you currently have in Alpaca for this stock (plain words), or a warning if there is none."""
+    mine = [o for o in orders if o.get("symbol") == ticker and o.get("side") == "sell"]
+    if not mine: return "⚠ no sell order in Alpaca"
+    out = []
+    for o in mine:
+        t = o.get("type") or o.get("order_type")
+        if t == "trailing_stop":
+            tr = o.get("trail_price") or (f"{o['trail_percent']}%" if o.get("trail_percent") else "?")
+            out.append(f"trailing stop ${tr}" + (f" (stop now {float(o['stop_price']):.2f})" if o.get("stop_price") else ""))
+        elif t in ("stop", "stop_limit"): out.append(f"stop {float(o['stop_price']):.2f}")
+        elif t == "limit": out.append(f"limit sell {float(o['limit_price']):.2f}")
+        else: out.append(str(t))
+    return " + ".join(out)
 
 def atr_abs(P: dict, t: str, n=14) -> float:
     """14-day Wilder ATR in dollars (adjusted OHLC scaled to the raw price). Works for any ticker with price history, ETFs too."""
@@ -137,6 +153,10 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
         L.append("HOLD:")
         for p in holds:
             L.append(f" {_arrow(p['day'])} {p['ticker']}" + ("" if p["last"] is None else f" ${p['last']:.2f}  {p['day']:+.1f}% today, {p['since']:+.1f}% since entry"))
+            if p.get("stop") is not None:
+                atr = (p["target"] - p["entry"]) / 4.0
+                L.append(f"    stop {p['stop']:.2f} · target {p['target']:.2f} · +2 ATR at {p['entry'] + TRAIL_TRIGGER_ATR * atr:.2f} → stop {p['entry'] + TRAIL_STOP_ATR * atr:.2f}")
+            if p.get("order"): L.append(f"    {p['order']}" if p["order"].startswith("⚠") else f"    your order: {p['order']}")
             if p["action"] == "TRAIL": L.append(f"    ⬆ {p['note']}")
             L += c(p["ticker"])
     elif not sells:

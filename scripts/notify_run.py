@@ -61,6 +61,11 @@ days = {}
 for r in openp.itertuples():
     days[r.ticker] = idx.get_loc(last) - idx.get_loc(pd.Timestamp(r.entry_date)) + (1 if a.kind == "hourly" else 0)
 pos = n.position_rows(pos_src, quotes, days)
+if alpaca_ok:                                        # show which sell order you really have, so you need not remember
+    try:
+        open_orders = AlpacaPaper().orders()
+        for r in pos: r["order"] = n.order_text(open_orders, r["ticker"])
+    except Exception as e: print(f"(Alpaca orders unavailable: {type(e).__name__})")
 
 # context lines (last daily close), only for tickers we mention
 mention = sorted(set(buys.ticker) | set(pos_src.ticker))
