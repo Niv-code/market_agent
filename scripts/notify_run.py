@@ -26,18 +26,21 @@ if a.kind in ("pre_open", "post_close"):
     buys = pend[pend.signal_date == last][["ticker", "shares", "ref_close", "atr"]]
 # positions you opened by hand in the Alpaca paper account: same stop/target rule, measured from YOUR entry price
 manual = pd.DataFrame(columns=["ticker", "entry_px", "stop_px", "target_px"])
+alpaca_ok = False                                   # True only when we really read your Alpaca positions
 try:
     from market_agent.broker import AlpacaPaper
-    broker_pos = AlpacaPaper().positions()
+    broker_pos = AlpacaPaper().positions(); alpaca_ok = True
     if broker_pos:
         atr = {}
         for x in broker_pos:
             try: atr[x["symbol"]] = n.atr_abs(P, x["symbol"])          # any ticker we hold price history for (stocks and ETFs like SPY)
             except Exception: pass
-        manual = n.broker_position_rows(broker_pos, atr, known=set(openp.ticker) | set(pend.ticker))
+        manual = n.broker_position_rows(broker_pos, atr, known=set())      # every stock you really hold, measured from YOUR entry
 except Exception as e:
     print(f"(Alpaca positions unavailable: {type(e).__name__})")
-need = sorted(set(openp.ticker) | set(pend.ticker) | set(buys.ticker) | set(manual.ticker))
+# The agent's own paper ledger (forward test) keeps running silently; the messages list ONLY what you hold in Alpaca.
+# (If Alpaca cannot be read we fall back to the ledger so you are not told "no open positions" by mistake.)
+need = sorted((set(manual.ticker) if alpaca_ok else set(openp.ticker) | set(pend.ticker)) | set(buys.ticker) | set(manual.ticker))
 quotes = n.get_quotes(need + ["SPY"]) if True else {}
 
 # yesterday's signals are entered at today's open; the daily ledger only learns that after the close,
@@ -49,8 +52,11 @@ if a.kind == "hourly":
         if q and q.get("open") and q.get("bar_date") == str(today.date()):
             e = q["open"] * (1 + p.cost_bps / 1e4)
             virtual.append(dict(ticker=r.ticker, entry_px=e, stop_px=e - p.atr_stop * r.atr, target_px=e + p.atr_target * r.atr))
-pos_src = pd.concat([openp[["ticker", "entry_px", "stop_px", "target_px"]], pd.DataFrame(virtual), manual], ignore_index=True) \
-    if len(virtual) or len(openp) or len(manual) else pd.DataFrame(columns=["ticker", "entry_px", "stop_px", "target_px"])
+if alpaca_ok:
+    pos_src = manual
+else:
+    pos_src = pd.concat([openp[["ticker", "entry_px", "stop_px", "target_px"]], pd.DataFrame(virtual), manual], ignore_index=True) \
+        if len(virtual) or len(openp) or len(manual) else pd.DataFrame(columns=["ticker", "entry_px", "stop_px", "target_px"])
 days = {}
 for r in openp.itertuples():
     days[r.ticker] = idx.get_loc(last) - idx.get_loc(pd.Timestamp(r.entry_date)) + (1 if a.kind == "hourly" else 0)
