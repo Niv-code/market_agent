@@ -3,14 +3,15 @@
 Hourly messages are sent only when something changed (new sell trigger, buy, alert, or a >=3% move on a holding).
 """
 import argparse, sys
-import pandas as pd
+import pandas as pd, exchange_calendars as xc
 from datetime import datetime, timezone
 from market_agent.db import connect
 from market_agent import features as ft, live, notify as n
 from market_agent.backtest import Params
 
 ap = argparse.ArgumentParser(); ap.add_argument("--kind", required=True, choices=["pre_open", "hourly", "post_close"])
-ap.add_argument("--no-send", action="store_true"); a = ap.parse_args()
+ap.add_argument("--no-send", action="store_true")
+ap.add_argument("--note", help="always send, with this line on top (used for the catch-up message)"); a = ap.parse_args()
 p = Params()
 con = connect(); live.ensure_tables(con)
 con.execute("CREATE TABLE IF NOT EXISTS notify_state (key VARCHAR PRIMARY KEY, value VARCHAR, updated_at TIMESTAMP)")
@@ -60,7 +61,14 @@ else:
 days = {}
 for r in openp.itertuples():
     days[r.ticker] = idx.get_loc(last) - idx.get_loc(pd.Timestamp(r.entry_date)) + (1 if a.kind == "hourly" else 0)
-pos = n.position_rows(pos_src, quotes, days)
+exit_on = {}
+if alpaca_ok:                                        # day count and time-exit date from YOUR buy date in Alpaca
+    days = {}
+    try:
+        cal = xc.get_calendar("XNYS")
+        for t, d in n.position_open_dates(AlpacaPaper().fills()).items(): days[t], exit_on[t] = n.hold_days(cal, d, today)
+    except Exception as e: print(f"(buy dates unavailable, no time-exit check: {type(e).__name__})")
+pos = n.position_rows(pos_src, quotes, days, exit_on)
 if alpaca_ok:                                        # show which sell order you really have, so you need not remember
     try:
         open_orders = AlpacaPaper().orders()
@@ -91,14 +99,16 @@ when = {"pre_open": f"{today:%a %m/%d}", "post_close": f"{last:%a %m/%d}", "hour
 record = live.ledger_stats(con) if a.kind == "post_close" else None
 msg = n.format_message(a.kind, when, market, buys, pos, alerts, record, ctx)
 
-send = True
-if a.kind == "hourly":
+send, sig, key = True, None, None
+if a.kind == "hourly" and not a.note:
     sig = n.signature(buys, pos, alerts); key = f"hourly_sig:{today.date()}"
     prev = con.execute("SELECT value FROM notify_state WHERE key=?", [key]).fetchone()
     empty_sig = n.signature(pd.DataFrame(columns=["ticker"]), [], [])
     send = (sig != empty_sig) and (not prev or prev[0] != sig)       # only if something is happening AND it is new
-    if send: con.execute("INSERT OR REPLACE INTO notify_state VALUES (?,?,?)", [key, sig, datetime.now(timezone.utc).replace(tzinfo=None)])
-if a.no_send or not send:
-    print(("[NOT SENT: " + ("--no-send" if a.no_send else "nothing new this hour") + "]\n") + msg)
-else:
-    print("sent" if n.tg_send(msg) else "send failed"); print(msg)
+if a.note: msg = a.note + "\n" + msg
+status = n.send_and_remember(con, msg, key, sig, dry=a.no_send) if send else "nothing new"
+print(msg)
+# the status goes LAST: the scheduler log keeps only the end of each job's output
+print({"sent": "telegram: sent", "failed": "telegram: SEND FAILED (the next check tries again)",
+       "dry": "[NOT SENT: --no-send]", "nothing new": "[NOT SENT: nothing new this hour]"}[status])
+if status == "failed": sys.exit(1)

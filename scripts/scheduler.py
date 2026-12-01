@@ -2,6 +2,7 @@
     nohup .venv/bin/python scripts/scheduler.py >> logs/scheduler.log 2>&1 &
     .venv/bin/python scripts/scheduler.py --show          # print the schedule and exit
     .venv/bin/python scripts/scheduler.py --once hourly   # run one job now (ignores market hours), then exit
+Missed pre-open / close runs (PC asleep) are reported once, with your positions, as soon as it is awake again.
 Jobs:  08:30 pre-open | 09:30,10:30,...,15:30 + 16:00 hourly scan | 16:35 post-close | every 15 min 07:10-19:55 SEC fast path + agent | Fri 17:00 weekly check.  Trading days only.
 """
 import argparse, subprocess, sys, threading, time, traceback
@@ -11,21 +12,26 @@ from zoneinfo import ZoneInfo
 import pandas as pd, exchange_calendars as xc
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from market_agent import catchup as cu
 
 ROOT = Path(__file__).resolve().parents[1]; PY = str(ROOT / ".venv/bin/python"); ET = ZoneInfo("America/New_York")
 cal = xc.get_calendar("XNYS"); lock = threading.Lock()
+STATE = ROOT / "data/job_state.json"
+_price_alert_day = [None]; _next_catchup = [0.0]
 
 def log(m): print(f"{datetime.now(ET):%Y-%m-%d %H:%M:%S} ET | {m}", flush=True)
 
 def alert(text):
     try:
-        sys.path.insert(0, str(ROOT / "src")); from market_agent import notify; notify.tg_send(text)
-    except Exception as e: log(f"could not send alert: {e}")
+        from market_agent import notify
+        if not notify.tg_send(text): log(f"could not send alert: {text[:90]}")      # tg_send already retried for ~1 minute
+    except Exception as e: log(f"could not send alert: {type(e).__name__}")           # never log the text of e: it can hold the token
 
 def sh(args, label, timeout=1500):
     log(f"{label}: start")
     r = subprocess.run([PY, *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
-    tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-6:])
+    tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
     log(f"{label}: exit {r.returncode}\n{tail}")
     return r.returncode == 0
 
@@ -37,12 +43,37 @@ def in_session(now: datetime, until_close=True) -> bool:
         return pd.Timestamp(now) <= close + pd.Timedelta(minutes=5)
     return True
 
+def fresh_prices():
+    """If a close run was missed the database is behind; load the prices before the agent reads them. Alerts once a day."""
+    if not sh(["scripts/refresh_prices.py"], "price check", timeout=900) and _price_alert_day[0] != datetime.now(ET).date():
+        _price_alert_day[0] = datetime.now(ET).date()
+        alert("⚠ Scheduler: daily prices are still out of date; today's levels and ideas may use old closes.")
+
+def catch_up():
+    """One message when the pre-open or close run was missed. Runs only when no job is running."""
+    if time.time() < _next_catchup[0] or not lock.acquire(blocking=False): return
+    try:
+        now = datetime.now(ET); missed = cu.missed_runs(cal, now, cu.load(STATE))
+        if not missed: return
+        _next_catchup[0] = time.time() + 600                      # if sending fails, try again in 10 minutes
+        log(f"missed runs: {missed}")
+        fresh_prices()
+        d = pd.Timestamp(now.date())
+        is_open = cal.is_session(d) and cal.session_open(d) <= pd.Timestamp(now) <= cal.session_close(d)
+        if sh(["scripts/notify_run.py", "--kind", "hourly", "--note", cu.note(missed, is_open)], "catch-up message", timeout=600):
+            cu.mark_reported(STATE, missed)
+    except Exception:
+        log(traceback.format_exc())
+    finally:
+        lock.release()
+
 def job(kind, force=False):
     def run():
         now = datetime.now(ET)
         if not force and not in_session(now, until_close=(kind == "hourly")): log(f"{kind}: not a trading session, skipped"); return
         with lock:
             try:
+                if kind in ("fast", "pre_open", "hourly"): fresh_prices()
                 if kind == "weekly":
                     if not sh(["scripts/weekly_check.py"], "weekly check"): alert("⚠ Scheduler: weekly check failed.")
                     return
@@ -65,6 +96,7 @@ def job(kind, force=False):
                         alert(f"⚠ Scheduler: agent '{kind}' step failed (main report unaffected). See logs/scheduler.log.")
                 if ok: ok = sh(["scripts/notify_run.py", "--kind", kind], f"notify {kind}")
                 if not ok: alert(f"⚠ Scheduler: '{kind}' job FAILED. Check logs/scheduler.log on your PC.")
+                if kind in cu.RUNS: cu.mark_done(STATE, kind, str(now.date()))       # it ran (a failure was already alerted)
             except Exception:
                 log(traceback.format_exc()); alert(f"⚠ Scheduler: '{kind}' crashed: {traceback.format_exc().splitlines()[-1][:200]}")
     return run
@@ -84,8 +116,10 @@ def tick():
         t1 = datetime.fromtimestamp(now, ET); t0 = datetime.fromtimestamp(now - gap, ET)
         log(f"gap of {gap/60:.0f} min detected (PC asleep or offline): {t0:%a %H:%M} -> {t1:%a %H:%M} ET")
         if cal.is_session(pd.Timestamp(t1.date())) or cal.is_session(pd.Timestamp(t0.date())):
-            alert(f"⚠ Scheduler was frozen {gap/60:.0f} min ({t0:%a %H:%M} to {t1:%a %H:%M} ET), probably the PC slept. "
-                  f"Jobs in that window were skipped. Turn off Windows sleep while plugged in.")
+            alert(f"⚠ Scheduler was frozen {gap/60:.0f} min ({t0:%a %H:%M} to {t1:%a %H:%M} ET), probably the PC slept or the lid was closed. "
+                  f"Jobs in that window were skipped.")
+    threading.Thread(target=catch_up, daemon=True).start()   # in its own thread, so a slow send never delays gap detection
+
 opts = dict(coalesce=True, max_instances=1, misfire_grace_time=1800)
 sched.add_job(job("pre_open"), CronTrigger(day_of_week="mon-fri", hour=8, minute=30, timezone=ET), id="pre_open", **opts)
 sched.add_job(job("hourly"), CronTrigger(day_of_week="mon-fri", hour="9-15", minute=30, timezone=ET), id="hourly_half", **opts)

@@ -29,6 +29,10 @@ news + SEC 8-K filings ──► name check ──► Flash reads ──► code
    expected within 10 days, price under $10 or thin trading, a clear downtrend, overbought (RSI above 75), already up more than 12% in
    5 days, today's move outside -5%..+6%, SPY below its 200-day average, or you already hold it / it was suggested in the last 5 days.
 8. **Size and levels:** risk 1% of the account, stop 2 ATR below, target 4 ATR above, no position over 10% of the account, at most 5 ideas per message.
+   **Exit plan:** sell at the stop, at the target, or else on the **10th trading day after the buy day**. For stocks you hold in
+   Alpaca the messages show "day N of 10" and send a SELL on day 10. The agent only tells you; it sells nothing.
+   These exits are risk-discipline rules carried over from the earlier backtests; they have **not** been shown to help the news
+   agent. The forward test measures each idea over 10 trading days and ignores the stop and the target.
 9. **Message and record.** Pro adds a one-line "how this could fail". Every sent idea is logged with a fingerprint of all rules.
 
 Rules live in two files: [catalyst.py](src/market_agent/agent/catalyst.py) (what the model is told) and

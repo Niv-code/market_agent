@@ -28,6 +28,15 @@ class AlpacaPaper:
     def clock(self):     return self._req("GET", "/v2/clock")
     def positions(self): return self._req("GET", "/v2/positions")
     def orders(self, status="open"): return self._req("GET", "/v2/orders", params={"status": status})
+    def fills(self):
+        """All trade fills, oldest first (paged), to know on which day each held position was opened."""
+        out, token = [], None
+        for _ in range(50):
+            page = self._req("GET", "/v2/account/activities/FILL", params={"direction": "asc", "page_size": 100, **({"page_token": token} if token else {})})
+            out += page
+            if len(page) < 100: return out
+            token = page[-1]["id"]
+        raise RuntimeError("too many fills to page through")      # better no day count than a wrong one
     def cancel_all(self): return self._req("DELETE", "/v2/orders")
 
     def bracket_buy(self, symbol: str, qty: int, stop: float, target: float, dry_run=True):

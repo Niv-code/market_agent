@@ -223,6 +223,7 @@ def format_message(kind: str, when: str, market: dict, ideas: dict, stats: dict 
             if g is not None and abs(g) >= GAP_SHOW_PCT:       # display only: levels above are NOT recalculated
                 L.append(f"    ⚡ now ${b['now']:.2f} ({g:+.1f}% vs the ${b['price']:.2f} close above)")
             if b.get("risk"): L.append(f"    ⚠ risk: {b['risk']}")
+        L.append("⏳ Plan: exit at the stop or the target, otherwise sell on the 10th trading day after you buy.")
     else:
         L.append("BUY: no idea passed all checks")
     if not ideas["buy"] and ideas.get("near") and kind != "hourly":

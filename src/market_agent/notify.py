@@ -1,22 +1,49 @@
 """Short bottom-line Telegram messages: BUY / SELL / HOLD, price moves, and only-on-change hourly alerts."""
 from __future__ import annotations
-import hashlib, requests
+import hashlib, re, time, requests
+from datetime import datetime, timezone
 import pandas as pd
 from . import env
 
 BAD_EVENTS = {"bankruptcy", "legal", "restructuring", "management", "accounting_restatement", "guidance", "m&a"}
 
 # ------------------------------------------------------------------ transport
+TG_RETRY_WAITS = (5, 15, 45)      # seconds. Right after the PC wakes the network can take a while to come back.
+
 def tg_send(text: str, doc_path: str | None = None) -> bool:
+    """True only if Telegram accepted the message. Never raises, and never prints exception text (it contains the bot token)."""
     tok, chat = env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")
     if not (tok and chat):
         print("[telegram not configured -> printing]\n" + text); return False
     api = f"https://api.telegram.org/bot{tok}"
-    r = requests.post(f"{api}/sendMessage", data={"chat_id": chat, "text": text[:4000]}, timeout=20)
+    for attempt, wait in enumerate((0,) + TG_RETRY_WAITS, 1):
+        if wait: time.sleep(wait)
+        try:
+            r = requests.post(f"{api}/sendMessage", data={"chat_id": chat, "text": text[:4000]}, timeout=20)
+        except requests.exceptions.ConnectionError as e:          # never reached Telegram -> safe to try again
+            print(f"telegram: no connection, attempt {attempt} ({type(e).__name__})"); continue
+        except requests.exceptions.RequestException as e:         # e.g. read timeout: it may have arrived -> do not send twice
+            print(f"telegram: send failed ({type(e).__name__})"); return False
+        if r.ok: break
+        print(f"telegram: HTTP {r.status_code}, attempt {attempt}")
+        if r.status_code != 429 and r.status_code < 500: return False
+    else:
+        return False
     if doc_path:
-        with open(doc_path, "rb") as f:
-            requests.post(f"{api}/sendDocument", data={"chat_id": chat}, files={"document": f}, timeout=60)
-    return r.ok
+        try:
+            with open(doc_path, "rb") as f:
+                requests.post(f"{api}/sendDocument", data={"chat_id": chat}, files={"document": f}, timeout=60)
+        except requests.exceptions.RequestException as e:
+            print(f"telegram: document not sent ({type(e).__name__})")
+    return True
+
+def send_and_remember(con, msg: str, key: str | None = None, sig: str | None = None, dry: bool = False, sender=None) -> str:
+    """Only a message that REALLY reached Telegram is remembered as sent. A dry run touches nothing; a failed send is
+    retried by the next check. Returns "dry" | "sent" | "failed"."""
+    if dry: return "dry"
+    if not (sender or tg_send)(msg): return "failed"
+    if key: con.execute("INSERT OR REPLACE INTO notify_state VALUES (?,?,?)", [key, sig, datetime.now(timezone.utc).replace(tzinfo=None)])
+    return "sent"
 
 # ------------------------------------------------------------------ intraday quotes
 def get_quotes(symbols: list[str]) -> dict:
@@ -49,19 +76,40 @@ def get_quotes(symbols: list[str]) -> dict:
     return out
 
 # ------------------------------------------------------------------ decisions (pure functions)
+MAX_HOLD_SESSIONS = 10      # sell at the close of the 10th trading day AFTER the buy day (same as backtest.Params.max_hold)
+
+def position_open_dates(fills: list[dict]) -> dict:
+    """{symbol: ET date of the first buy of the position you hold NOW}, from Alpaca FILL activities (any order)."""
+    qty, opened = {}, {}
+    for f in sorted(fills, key=lambda f: f["transaction_time"]):
+        s = f["symbol"]; before = qty.get(s, 0.0)
+        qty[s] = before + float(f["qty"]) * (1 if f["side"] == "buy" else -1)
+        if qty[s] <= 1e-9: opened.pop(s, None)                       # sold out: a later buy starts a new count
+        elif before <= 1e-9: opened[s] = pd.Timestamp(f["transaction_time"]).tz_convert("America/New_York").date()
+    return opened
+
+def hold_days(cal, opened, today) -> tuple:
+    """(trading days since the buy day, up to and including today; the date of the 10th one). Holidays do not count."""
+    after = pd.Timestamp(opened) + pd.Timedelta(days=1)
+    s = cal.sessions_in_range(after, after + pd.Timedelta(days=40))
+    return int((s <= pd.Timestamp(today)).sum()), s[MAX_HOLD_SESSIONS - 1].date()
+
 TRAIL_TRIGGER_ATR = 2.0     # price this many ATR above entry -> suggest raising the stop (a message only)
 TRAIL_STOP_ATR = 0.5        # ...to this many ATR above entry (just above break-even)
-def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict) -> list[dict]:
+def position_rows(open_pos: pd.DataFrame, quotes: dict, days_held: dict, exit_on: dict | None = None) -> list[dict]:
     """One row per open paper position with the action to take NOW."""
     rows = []
     for p in open_pos.itertuples():
         q = quotes.get(p.ticker)
-        lv = dict(entry=p.entry_px, stop=p.stop_px, target=p.target_px)      # levels, shown under every HOLD line
+        lv = dict(entry=p.entry_px, stop=p.stop_px, target=p.target_px,      # levels, shown under every HOLD line
+                  held=days_held.get(p.ticker), exit_on=(exit_on or {}).get(p.ticker))
         if not q: rows.append(dict(ticker=p.ticker, action="HOLD", note="no live quote", last=None, day=None, since=None, **lv)); continue
         last = q["last"]; since = 100 * (last / p.entry_px - 1); held = days_held.get(p.ticker, 0)
         if last <= p.stop_px: action, note = "SELL", "stop level hit"
         elif last >= p.target_px: action, note = "SELL", "target reached"
-        elif held >= 9: action, note = "SELL", "time exit at today's close (day 10)"
+        elif held >= MAX_HOLD_SESSIONS:
+            action, note = "SELL", (f"time exit: day {held} of {MAX_HOLD_SESSIONS}, sell by today's close" if held == MAX_HOLD_SESSIONS
+                                    else f"time exit overdue: day {held} of {MAX_HOLD_SESSIONS}")
         elif last >= p.entry_px + TRAIL_TRIGGER_ATR * (atr := (p.target_px - p.entry_px) / 4.0):
             # advice only: the agent never changes an order. Target is 4 ATR above entry, so ATR = (target - entry) / 4.
             action, note = "TRAIL", f"+{TRAIL_TRIGGER_ATR:g} ATR reached: consider moving your stop up to {p.entry_px + TRAIL_STOP_ATR * atr:.2f}"
@@ -146,6 +194,7 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
         L.append("SELL:")
         for p in sells:
             L.append(f" ▸ {p['ticker']} — {p['note']}" + ("" if p["last"] is None else f" (${p['last']:.2f}, {p['since']:+.1f}% since entry)"))
+            if p.get("order") and not p["order"].startswith("⚠"): L.append(f"    first cancel your open order: {p['order']}")
             L += c(p["ticker"])
     else:
         L.append("SELL: nothing")
@@ -156,6 +205,9 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
             if p.get("stop") is not None:
                 atr = (p["target"] - p["entry"]) / 4.0
                 L.append(f"    stop {p['stop']:.2f} · target {p['target']:.2f} · +2 ATR at {p['entry'] + TRAIL_TRIGGER_ATR * atr:.2f} → stop {p['entry'] + TRAIL_STOP_ATR * atr:.2f}")
+            if p.get("exit_on"):
+                day = "bought today" if p["held"] == 0 else f"day {p['held']} of {MAX_HOLD_SESSIONS}"
+                L.append(f"    ⏳ {day} · time exit {p['exit_on']:%a %m/%d}")
             if p.get("order"): L.append(f"    {p['order']}" if p["order"].startswith("⚠") else f"    your order: {p['order']}")
             if p["action"] == "TRAIL": L.append(f"    ⬆ {p['note']}")
             L += c(p["ticker"])
@@ -169,8 +221,14 @@ def format_message(kind: str, when: str, market: dict, buys: pd.DataFrame, pos: 
 
 def signature(buys: pd.DataFrame, pos: list[dict], alerts: list[str]) -> str:
     """Hourly messages are sent only when this changes (new action, new alert, new buy)."""
-    key = "|".join(sorted(f"B:{t}" for t in buys.ticker) + sorted(f"{p['ticker']}:{p['action']}" for p in pos if p["action"] in ("SELL", "TRAIL")) + sorted(alerts))
+    key = "|".join(sorted(f"B:{t}" for t in buys.ticker) + sorted(f"{p['ticker']}:{p['action']}" for p in pos if p["action"] in ("SELL", "TRAIL"))
+                   + sorted(_coarse_pct(a) for a in alerts))
     return hashlib.sha1(key.encode()).hexdigest()
+
+def _coarse_pct(text: str) -> str:
+    """'TTWO -3.1% today' and 'TTWO -3.4% today' are the SAME alert; only a move into a new 2%-wide band counts as new.
+    (Without this, every 15-minute check had a slightly different percentage -> a new hash -> a duplicate message.)"""
+    return re.sub(r"([+-]?\d+(?:\.\d+)?)%", lambda m: f"{int(float(m.group(1)) // 2)}%band", text)
 
 def held_news_alerts(con, tickers: list[str], since_hours=2) -> list[str]:
     if not tickers: return []

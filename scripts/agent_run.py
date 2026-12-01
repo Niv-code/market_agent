@@ -3,7 +3,7 @@
 Messages are only SENT (and ideas only LOGGED to the forward test) when data/AGENT_ENABLED exists and --no-send is absent.
 Hourly messages go out only when the set of ideas changed.
 """
-import argparse, json
+import argparse, json, sys
 from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
@@ -60,11 +60,13 @@ sig = adv.signature(ideas); key = f"agent_sig:{now_et.date()}"
 prev = con.execute("SELECT value FROM notify_state WHERE key=?", [key]).fetchone()
 send = enabled and (a.kind != "hourly" or (sig != "" and (not prev or prev[0] != sig)))
 print("blocked (why not BUY):", [(b["ticker"], b["why"]) for b in ideas["blocked"]][:12])
+delivered = False
 if not send:
     why = "agent messages not enabled / --no-send" if not enabled else "nothing new this hour"
-    print(f"[NOT SENT: {why}]\n{msg}")
+    print(msg); status = f"[NOT SENT: {why}]"
 else:
-    ok = n.tg_send(msg); print("sent" if ok else "send failed"); print(msg)
+    delivered = ok = n.tg_send(msg); print(msg)
+    status = "telegram: sent" if ok else "telegram: SEND FAILED (the next run tries again)"
     if ok:
         con.execute("INSERT OR REPLACE INTO notify_state VALUES (?,?,?)", [key, sig, datetime.now(timezone.utc).replace(tzinfo=None)])
         if ideas["buy"]:
@@ -88,6 +90,9 @@ if (ROOT / "data/AUTO_PAPER_ORDERS").exists() and not a.no_send:
         br = AlpacaPaper(); hist = con.execute("SELECT * FROM agent_ideas").df()
         due = orders.exits_due(hist, P["C"].index, pd.Timestamp(now_et.date())) if len(hist) else []
         if due and (a.kind != "hourly" or now_et.hour >= 15): print("paper exits:", orders.close_due(due, br, dry_run=False))
-        if send and ideas["buy"]: print("paper orders:", orders.place(ideas["buy"], br, dry_run=False))
+        if delivered and ideas["buy"]: print("paper orders:", orders.place(ideas["buy"], br, dry_run=False))
     except Exception as e:
         print(f"paper order step failed: {type(e).__name__}: {e}"); n.tg_send(f"⚠ Agent paper-order step failed: {type(e).__name__}: {str(e)[:150]}")
+
+print(status)                      # last line, so the scheduler log always shows whether Telegram got it
+if send and not delivered: sys.exit(1)
