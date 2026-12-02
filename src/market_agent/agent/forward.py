@@ -8,6 +8,13 @@ import numpy as np, pandas as pd
 
 HORIZON, COST, N_DRAWS = 10, 0.001, 1000
 MIN_IDEAS, MIN_WEEKS = 60, 8
+# Ideas that were rule ERRORS, not market views (see Amendments in the pre-registration). Kept in the table, left out of the result.
+ERROR_IDEAS = {("TECH", "2026-12-02")}      # proposed after its own takeover was completed (halted, being delisted)
+
+def drop_errors(ideas: pd.DataFrame) -> pd.DataFrame:
+    if ideas.empty: return ideas
+    key = list(zip(ideas.ticker, pd.to_datetime(ideas.sent_at).dt.strftime("%Y-%m-%d")))
+    return ideas[[k not in ERROR_IDEAS for k in key]]
 
 def ensure_tables(con):
     con.execute("""CREATE TABLE IF NOT EXISTS agent_ideas (signal_id VARCHAR PRIMARY KEY, sent_at TIMESTAMP, kind VARCHAR,
@@ -68,8 +75,9 @@ def filtered_control_means(windows: pd.DataFrame, F: dict, C: pd.DataFrame, stoc
 def evaluate(ideas: pd.DataFrame, C: pd.DataFrame, stocks: list[str], now: pd.Timestamp | None = None, seed=0, F: dict | None = None) -> dict:
     """All four pre-registered criteria. Meaningful only when the sample is complete; otherwise 'not enough data'."""
     now = now or pd.Timestamp.utcnow().tz_localize(None)
+    n_err = len(ideas) - len(drop_errors(ideas)); ideas = drop_errors(ideas)
     m = mature_returns(ideas, C)
-    out = dict(n_ideas=len(ideas), n_mature=len(m))
+    out = dict(n_ideas=len(ideas), n_mature=len(m), excluded_errors=n_err)
     out["weeks_running"] = float((now - pd.to_datetime(ideas.sent_at).min()).days / 7) if len(ideas) else 0.0
     out["enough_data"] = bool(len(m) >= MIN_IDEAS and out["weeks_running"] >= MIN_WEEKS)
     if m.empty: return {**out, "verdict": "no mature ideas yet"}

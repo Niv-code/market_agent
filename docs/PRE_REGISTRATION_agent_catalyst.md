@@ -58,3 +58,13 @@ and trend/liquidity filters). Every idea is logged to `paper_signals` with strat
   5. Optional automatic Alpaca paper orders (switch: data/AUTO_PAPER_ORDERS) and a 10-session exit; these do not alter the
      pre-registered close-to-close measurement.
   6. Informational ablation: ideas are also compared with random stocks passing the same technical filters (not a pass criterion).
+- 2026-12-02 (made after 15 ideas were logged; ideas are never deleted, and this changes the rule for FUTURE ideas only):
+  1. Error found: TECH (Bio-Techne, idea logged 2026-12-02 16:41 UTC) was proposed after Merck KGaA completed its takeover. The reader
+     treated "completion of acquisition" as good news for the company that was bought; the stock was halted and was being delisted.
+     That idea is an ERROR of the rule, not a market view. It stays in the table, flagged, and is excluded from the pass/fail
+     computation (the exclusion is shown openly next to the result).
+  2. New filter: no BUY (and no WATCH) for a company whose OWN SEC 8-K in the last 30 days contains Item 5.01 (Changes in Control
+     of Registrant), i.e. it was acquired / is being delisted. The buyer is not affected (it files Item 2.01 only).
+  3. Not changed on purpose: companies with a takeover announced but NOT yet completed (e.g. AES, idea of 2026-11-17, closed
+     2026-12-02) are still allowed. Whether to exclude them is to be decided in a separate dated amendment, not on this one case.
+  This filter does not touch scoring, thresholds, sizing or exits; the fingerprint (params_hash) is therefore unchanged.

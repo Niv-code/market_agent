@@ -134,3 +134,23 @@ def test_live_price_gap_is_shown_but_changes_nothing_else():
     adv.add_live_price(ideas2["buy"], {"TXT": dict(last=81.70)})                                  # +0.1%: below the display threshold
     assert "now $" not in adv.format_message("hourly", "10:30 ET", {}, ideas2)
     adv.add_live_price([dict(ticker="ZZZ", price=10.0)], {})                                       # no quote: no crash
+
+
+def test_company_that_was_acquired_is_never_a_buy():
+    """TECH (Bio-Techne) 2026-12-02: its own 8-K said the buyer completed the takeover (Item 5.01). Must not be a BUY."""
+    scores = adv.score_catalysts(pd.DataFrame([row(ticker="TECH", event="m&a", title="Merck KGaA completes acquisition of Bio-Techne"),
+                                               row(doc_id="d2", ticker="BUYR", event="m&a", title="BUYR completes acquisition")]), NOW)
+    ctx = {"TECH": GOOD, "BUYR": GOOD}
+    gone = {"TECH": pd.Timestamp("2026-12-02 16:25")}
+    out = adv.build_ideas(scores, ctx, set(), set(), 100_000, True, gone=gone, now=NOW)
+    assert [b["ticker"] for b in out["buy"]] == ["BUYR"]                          # the buyer stays eligible
+    assert any(b["ticker"] == "TECH" and "acquired" in b["why"] for b in out["blocked"])
+    assert adv.taken_over_reason("TECH", None) is None and adv.taken_over_reason("ZZZ", gone) is None
+
+
+def test_known_error_idea_is_left_out_of_the_forward_result_but_counted_openly():
+    ideas = pd.DataFrame([dict(signal_id="a", ticker="TECH", sent_at=pd.Timestamp("2026-12-02 16:41")),
+                          dict(signal_id="b", ticker="AAA", sent_at=pd.Timestamp("2026-12-02 16:41"))])
+    assert list(fw.drop_errors(ideas).ticker) == ["AAA"]
+    out = fw.evaluate(ideas, pd.DataFrame({"SPY": [1.0]}, index=pd.DatetimeIndex(["2026-12-01"])), ["AAA"])
+    assert out["excluded_errors"] == 1 and out["n_ideas"] == 1

@@ -127,6 +127,18 @@ def expected_next_earnings(con) -> dict:
     rows = con.execute("SELECT ticker, max(accepted_at) FROM sec_earnings_events GROUP BY ticker").fetchall()
     return {t: pd.Timestamp(d) + pd.Timedelta(days=EARNINGS_GAP_DAYS) for t, d in rows}
 
+def taken_over(con, days: int = 30) -> dict:
+    """{ticker: filing time}: companies whose OWN SEC 8-K reports a change in control (Item 5.01) = they were bought and are
+    being delisted. Their price is pinned to the deal price, so there is nothing left to gain. (The BUYER files Item 2.01 only.)"""
+    rows = con.execute("""SELECT t, max(published_at) FROM (SELECT unnest(tickers) t, published_at FROM documents
+                          WHERE source='sec_8-K' AND summary LIKE '%Item 5.01%' AND published_at >= now()::TIMESTAMP - to_days(?))
+                          GROUP BY t""", [days]).fetchall()
+    return {t: pd.Timestamp(d) for t, d in rows}
+
+def taken_over_reason(ticker: str, gone: dict | None) -> str | None:
+    if gone and ticker in gone: return f"company was acquired / is being delisted (8-K {gone[ticker]:%b %d})"
+    return None
+
 def blackout_reason(ticker: str, next_earn: dict, now: pd.Timestamp) -> str | None:
     e = next_earn.get(ticker)
     if e is not None and 0 <= (e - now).total_seconds() / 86400 <= BLACKOUT_DAYS:
@@ -141,7 +153,7 @@ def stale_reason(event: str, ticker: str, last_earn: dict, now: pd.Timestamp) ->
 
 def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, equity: float, regime_on: bool,
                 p: Params | None = None, last_earn: dict | None = None, now: pd.Timestamp | None = None,
-                next_earn: dict | None = None) -> dict:
+                next_earn: dict | None = None, gone: dict | None = None) -> dict:
     """-> dict(buy=[...], watch=[...], sell=[...], update=[...]); each item a plain dict. Pure function."""
     p = p or Params(); out = dict(buy=[], watch=[], sell=[], update=[], blocked=[], near=[])
     for r in scores.sort_values("score", ascending=False).itertuples():
@@ -152,7 +164,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
             elif r.n_conf and r.top_mag >= 4: out["update"].append(item)
             continue
         if r.score >= MIN_SCORE and r.top_mag >= MIN_MAG:
-            why = filter_reason(c, p) if c else "no price data"
+            why = taken_over_reason(r.ticker, gone) or (filter_reason(c, p) if c else "no price data")
             if why is None and last_earn is not None: why = stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None))
             if why is None and next_earn is not None: why = blackout_reason(r.ticker, next_earn, now or pd.Timestamp.utcnow().tz_localize(None))
             if why is None and not regime_on: why = "market below its 200-day average (no new buys)"
@@ -164,7 +176,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
                                "stop": c["price"] - p.atr_stop * atr, "target": c["price"] + p.atr_target * atr})
         elif r.score >= NEAR_MIN and r.n_conf > 0:                       # confirmed but below the bar: research note only
             out["near"].append({**item, "why": f"score {r.score:.3f} is below the {MIN_SCORE:.2f} bar" if r.score < MIN_SCORE else "needs a stronger catalyst (magnitude >= 3)"})
-        elif (r.unconfirmed >= MIN_SCORE and r.ticker not in recent_buys and c and filter_reason(c, p) is None
+        elif (r.unconfirmed >= MIN_SCORE and r.ticker not in recent_buys and c and filter_reason(c, p) is None and not taken_over_reason(r.ticker, gone)
               and (last_earn is None or not stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None)))):
             out["watch"].append({**item, "score": r.unconfirmed})          # Flash saw it, Pro did not confirm: look, don't buy
     out["buy"] = out["buy"][:MAX_BUY]; out["watch"] = out["watch"][:MAX_WATCH]
