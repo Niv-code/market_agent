@@ -23,7 +23,10 @@ def refresh():
     c0 = connect(); mx = c0.execute("SELECT max(trade_date) FROM prices_latest").fetchone()[0]; c0.close()
     start = str((pd.Timestamp(mx) - pd.Timedelta(days=10)).date())
     bm = yaml.safe_load((ROOT / "config/benchmarks.yaml").read_text())
-    n = prices.ingest("IDX", bm["IDX"], start) + prices.ingest("US", sorted(set(bm["US"]) | set(wiki.ticker)), start)
+    c0 = connect(); keep = universe.active(c0); c0.close()
+    us = sorted(set(bm["US"]) | set(keep))
+    n = prices.ingest("IDX", bm["IDX"], start) + prices.ingest("US", us, start)
+    prices.backfill_new("US", us)
     print(f"prices refreshed from {start}: {n} bars")
     subprocess.run([sys.executable, str(ROOT / "scripts/ingest_text.py")], check=False)
 

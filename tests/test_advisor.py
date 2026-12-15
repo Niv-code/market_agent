@@ -154,3 +154,20 @@ def test_known_error_idea_is_left_out_of_the_forward_result_but_counted_openly()
     assert list(fw.drop_errors(ideas).ticker) == ["AAA"]
     out = fw.evaluate(ideas, pd.DataFrame({"SPY": [1.0]}, index=pd.DatetimeIndex(["2026-12-01"])), ["AAA"])
     assert out["excluded_errors"] == 1 and out["n_ideas"] == 1
+
+
+def test_missing_price_history_never_passes_a_filter():
+    """A new index member has only days of data: no 200-day average, no ATR. That must block, not slip through."""
+    p = Params()
+    for k in ("c200", "c50", "atr_pct", "dvol", "rsi", "ret5"):
+        assert adv.filter_reason({**GOOD, k: float("nan")}, p) == "not enough price history", k
+    assert adv.filter_reason({k: v for k, v in GOOD.items() if k != "c200"}, p) == "not enough price history"
+
+
+def test_stock_that_left_the_index_is_never_a_buy_but_members_list_missing_changes_nothing():
+    scores = adv.score_catalysts(pd.DataFrame([row(ticker="OLD"), row(doc_id="d2", ticker="AAA")]), NOW)
+    ctx = {"OLD": GOOD, "AAA": GOOD}
+    out = adv.build_ideas(scores, ctx, set(), set(), 100_000, True, members={"AAA"}, now=NOW)
+    assert [b["ticker"] for b in out["buy"]] == ["AAA"]
+    assert any(b["ticker"] == "OLD" and "S&P 500" in b["why"] for b in out["blocked"])
+    assert len(adv.build_ideas(scores, ctx, set(), set(), 100_000, True, members=None, now=NOW)["buy"]) == 2

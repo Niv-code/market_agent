@@ -10,7 +10,8 @@ a = ap.parse_args()
 ua = fetch.sec_agent()
 if not ua: raise SystemExit("SEC_USER_AGENT missing in .env")
 con = connect(); linker = store.make_linker(con); t0 = store.now_utc()
-u = {r[0] for r in con.execute("SELECT DISTINCT ticker FROM universe WHERE market='US'").fetchall()}
+from market_agent.ingest import universe
+u = set(universe.active(con))
 docs, ev, failed = fetch.fetch_sec_recent(fetch.sec_cik_tickers(ua, u), ua, since=t0 - timedelta(days=a.days))
 res = store.store_docs(con, docs, linker); res["new_earnings_events"] = store.save_earnings_events(con, ev)
 res.update(store.fetch_missing_bodies(con, ua, a.days, a.limit)); res["failed_companies"] = failed

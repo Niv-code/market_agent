@@ -22,7 +22,8 @@ for name in fetch.RSS:
     run(name, lambda n=name: store.store_docs(con, fetch.fetch_rss(n), linker))
 
 if not a.no_yahoo:
-    tickers = [r[0] for r in con.execute("""SELECT DISTINCT ticker FROM universe WHERE market='US'""").fetchall()]
+    from market_agent.ingest import universe
+    tickers = universe.active(con)
     def yahoo():
         docs, failed = fetch.fetch_yahoo(tickers)
         res = store.store_docs(con, docs, linker); res["failed_tickers"] = len(failed); return res
@@ -33,7 +34,8 @@ if ua:
     from datetime import timedelta
     def sec():
         import pandas as pd
-        u = {r[0] for r in con.execute("SELECT DISTINCT ticker FROM universe WHERE market='US'").fetchall()}
+        from market_agent.ingest import universe
+        u = set(universe.active(con))
         docs, ev, failed = fetch.fetch_sec_recent(fetch.sec_cik_tickers(ua, u), ua, since=store.now_utc() - timedelta(days=30))
         res = store.store_docs(con, docs, linker); res["failed_companies"] = failed
         if ev:   # keep the earnings-event table current (new accessions only)

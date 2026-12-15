@@ -68,3 +68,13 @@ and trend/liquidity filters). Every idea is logged to `paper_signals` with strat
   3. Not changed on purpose: companies with a takeover announced but NOT yet completed (e.g. AES, idea of 2026-11-17, closed
      2026-12-02) are still allowed. Whether to exclude them is to be decided in a separate dated amendment, not on this one case.
   This filter does not touch scoring, thresholds, sizing or exits; the fingerprint (params_hash) is therefore unchanged.
+- 2026-12-15 (bug fixes that bring the system back to its written scope, "S&P 500 only"; no number or threshold changes):
+  1. Candidates are now only stocks in the NEWEST saved S&P 500 list. Before, every stock that was ever on the list stayed a
+     candidate after leaving the index. A list with fewer than 480 rows is never saved (protects against a broken page).
+  2. A stock that leaves the index stops being downloaded (news, filings, prices); its stored data is kept. Stocks suggested
+     in the last 30 days and stocks held in Alpaca keep being updated, so the 10-day result of every idea can be measured.
+  3. A stock that joins the index gets its full price history once (before: only the last ~10 days). Found: RKT and SN
+     joined on 2026-12-08 with 12 days of prices.
+  4. Missing data now blocks a BUY ("not enough price history"). Before, a missing 50/200-day average could let a stock pass
+     the downtrend filter. Young spin-offs (FDXF, HONA, VYLR) stay blocked until they have about 200 trading days.
+  No idea sent so far was affected (all earlier ideas had full price history and were index members when sent).

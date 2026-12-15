@@ -65,3 +65,21 @@ def ingest(market: str, tickers: list[str], start: str = "2015-01-01") -> int:
                 [f"prices:{market}", t0, datetime.now(timezone.utc).replace(tzinfo=None),
                  len(df), "ok", None])
     return len(df)
+
+
+def backfill_new(market: str, tickers: list[str], start: str = "2015-01-01") -> list[str]:
+    """Full history for stocks that just joined the index (the daily refresh only loads the last ~10 days).
+    Each ticker is backfilled once; a young company that simply has little history is not downloaded again and again."""
+    con = connect()
+    con.execute("CREATE TABLE IF NOT EXISTS price_backfills (ticker VARCHAR PRIMARY KEY, done_at TIMESTAMP)")
+    have = dict(con.execute("SELECT ticker, count(*) FROM prices_latest WHERE market=? GROUP BY ticker", [market]).fetchall())
+    done = {r[0] for r in con.execute("SELECT ticker FROM price_backfills").fetchall()}
+    con.close()
+    new = [t for t in tickers if have.get(t, 0) < 260 and t not in done]
+    if not new: return []
+    ingest(market, new, start)
+    con = connect()
+    for t in new: con.execute("INSERT OR REPLACE INTO price_backfills VALUES (?, ?)", [t, datetime.now(timezone.utc).replace(tzinfo=None)])
+    con.close()
+    print(f"backfilled full history for new index members: {new}")
+    return new

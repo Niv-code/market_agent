@@ -103,6 +103,8 @@ def score_catalysts(df: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
 def filter_reason(ctx: dict, p: Params) -> str | None:
     """Why a stock can NOT be a BUY right now (None = passes). ctx has price, dvol, rsi, ret5, c50, c200."""
     if not np.isfinite(ctx.get("price", np.nan)): return "no price"
+    if any(not np.isfinite(ctx.get(k, np.nan)) for k in ("dvol", "rsi", "ret5", "c50", "c200", "atr_pct")):
+        return "not enough price history"                # e.g. a new index member: never let missing data pass a filter
     if ctx["price"] < p.min_price: return f"price under ${p.min_price:.0f}"
     if ctx["dvol"] < p.min_dollar_vol: return "illiquid"
     if ctx["c50"] < 0 and ctx["c200"] < 0: return "downtrend"
@@ -139,6 +141,10 @@ def taken_over_reason(ticker: str, gone: dict | None) -> str | None:
     if gone and ticker in gone: return f"company was acquired / is being delisted (8-K {gone[ticker]:%b %d})"
     return None
 
+def not_member_reason(ticker: str, members: set | None) -> str | None:
+    if members and ticker not in members: return "no longer in the S&P 500"
+    return None
+
 def blackout_reason(ticker: str, next_earn: dict, now: pd.Timestamp) -> str | None:
     e = next_earn.get(ticker)
     if e is not None and 0 <= (e - now).total_seconds() / 86400 <= BLACKOUT_DAYS:
@@ -153,7 +159,7 @@ def stale_reason(event: str, ticker: str, last_earn: dict, now: pd.Timestamp) ->
 
 def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, equity: float, regime_on: bool,
                 p: Params | None = None, last_earn: dict | None = None, now: pd.Timestamp | None = None,
-                next_earn: dict | None = None, gone: dict | None = None) -> dict:
+                next_earn: dict | None = None, gone: dict | None = None, members: set | None = None) -> dict:
     """-> dict(buy=[...], watch=[...], sell=[...], update=[...]); each item a plain dict. Pure function."""
     p = p or Params(); out = dict(buy=[], watch=[], sell=[], update=[], blocked=[], near=[])
     for r in scores.sort_values("score", ascending=False).itertuples():
@@ -164,7 +170,8 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
             elif r.n_conf and r.top_mag >= 4: out["update"].append(item)
             continue
         if r.score >= MIN_SCORE and r.top_mag >= MIN_MAG:
-            why = taken_over_reason(r.ticker, gone) or (filter_reason(c, p) if c else "no price data")
+            why = (not_member_reason(r.ticker, members) or taken_over_reason(r.ticker, gone)
+                   or (filter_reason(c, p) if c else "no price data"))
             if why is None and last_earn is not None: why = stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None))
             if why is None and next_earn is not None: why = blackout_reason(r.ticker, next_earn, now or pd.Timestamp.utcnow().tz_localize(None))
             if why is None and not regime_on: why = "market below its 200-day average (no new buys)"
@@ -177,6 +184,7 @@ def build_ideas(scores: pd.DataFrame, ctx: dict, held: set, recent_buys: set, eq
         elif r.score >= NEAR_MIN and r.n_conf > 0:                       # confirmed but below the bar: research note only
             out["near"].append({**item, "why": f"score {r.score:.3f} is below the {MIN_SCORE:.2f} bar" if r.score < MIN_SCORE else "needs a stronger catalyst (magnitude >= 3)"})
         elif (r.unconfirmed >= MIN_SCORE and r.ticker not in recent_buys and c and filter_reason(c, p) is None and not taken_over_reason(r.ticker, gone)
+              and not not_member_reason(r.ticker, members)
               and (last_earn is None or not stale_reason(r.top_event, r.ticker, last_earn, now or pd.Timestamp.utcnow().tz_localize(None)))):
             out["watch"].append({**item, "score": r.unconfirmed})          # Flash saw it, Pro did not confirm: look, don't buy
     out["buy"] = out["buy"][:MAX_BUY]; out["watch"] = out["watch"][:MAX_WATCH]
