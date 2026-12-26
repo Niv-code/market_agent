@@ -1,5 +1,7 @@
 # Market Agent Roadmap (refreshed 2026-11-14, after the upgrade round)
 
+> Superseded: the current plan and task tracker is docs/PLAN.md (generated from dashboard/plan.yaml).
+
 Scope: S&P 500 only (Tel Aviv dropped). Free data. Hosted DeepSeek API ($1/day cap). Python + DuckDB. Paper trading via Alpaca.
 Output: Telegram, short bottom-line messages (pre-open, hourly changes, post-close).
 Rule: each phase ends with a **gate**. Honest results only; the 2025+ historical holdout is consumed, so new ideas are tested forward only.

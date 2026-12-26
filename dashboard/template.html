@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>סוכן השוק</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--base:#c2c2c2;--line:rgba(11,11,11,.1);--s1:#257de0;--s2:#f47230;--wash:#eef5fd;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--base:#474747;--line:rgba(255,255,255,.1);--s1:#338ced;--s2:#e76624;--wash:#16263a}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 20px 60px}h1{font-size:26px;margin:0}h2{font-size:20px;margin:34px 0 12px}h3{font-size:16px;margin:0 0 4px}p{margin:0}
+.sub{color:var(--ink2);font-size:14px}nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0 4px;border-bottom:1px solid var(--line)}
+nav button{font:inherit;color:var(--ink2);background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;cursor:pointer}nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--s1)}
+button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+section[hidden]{display:none}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}.grid{display:grid;gap:14px}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:20px}.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));margin-top:14px;align-items:start}
+.val{font-size:28px;font-weight:600;line-height:1.25}.hero .val{font-size:50px}.st{display:inline-flex;gap:6px;align-items:center;font-size:14px}.st i{width:10px;height:10px;border-radius:50%;flex:none}
+svg{display:block;width:100%;height:auto;direction:ltr}svg text{fill:var(--ink2);font-size:12px;font-family:inherit}.legend{display:flex;gap:16px;font-size:14px;color:var(--ink2);margin:6px 0}.legend b{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-inline-end:6px;border-radius:2px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;color:var(--ink2);font-weight:500}th,td{padding:8px 6px;border-bottom:1px solid var(--grid);vertical-align:top}td.n{font-variant-numeric:tabular-nums;direction:ltr;text-align:right;white-space:nowrap}.scroll{overflow-x:auto}
+details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--ink2)}.fr{display:grid;grid-template-columns:170px 1fr 64px;gap:10px;align-items:center;margin:9px 0;font-size:14px}.fr .b{height:16px;background:var(--s1);border-radius:4px 0 0 4px;min-width:2px}.fr span:last-child{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--base);border-radius:8px;padding:7px 10px;font-size:13px;display:none;z-index:9;box-shadow:0 4px 14px rgba(0,0,0,.14)}#tip b{display:block}
+.crit{display:grid;gap:18px}.crit article{display:grid;grid-template-columns:34px 1fr;gap:4px 10px}.crit .num{font-size:22px;font-weight:600;color:var(--ink2);grid-row:span 3;line-height:1.15}.act{font-weight:600}
+.layer{display:grid;grid-template-columns:110px 1fr;gap:14px;padding:16px 0;border-top:1px solid var(--grid)}.layer:first-child{border:0}.ags{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.ag{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px}.ag.new{border-style:dashed;border-color:var(--base)}.ag header{display:flex;justify-content:space-between;gap:8px;font-weight:600}.ag small{font-weight:400;color:var(--ink2)}
+.step{display:grid;grid-template-columns:44px 1fr;gap:14px;margin-bottom:14px}.dot{width:38px;height:38px;border-radius:50%;border:2px solid var(--base);display:grid;place-items:center;font-weight:600}.step.now .dot{border-color:var(--s1);background:var(--s1);color:#fff}.step ul{margin:6px 0 10px;padding-inline-start:20px}dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:0;font-size:15px}dt{color:var(--ink2)}dd{margin:0}
+.shift{display:grid;grid-template-columns:1fr 28px 1.4fr;gap:8px;padding:10px 0;border-top:1px solid var(--grid)}.shift:first-child{border:0}.shift span:first-child{color:var(--ink2)}.stop{border-inline-start:4px solid var(--crit)}
+@media(max-width:600px){.layer,.shift,dl{grid-template-columns:1fr}.shift span:nth-child(2){display:none}.fr{grid-template-columns:112px 1fr 54px}}
+@media print{section[hidden]{display:block}nav{display:none}}
+</style></head><body><main>
+<h1>סוכן השוק</h1><p class="sub" id="built"></p>
+<nav role="tablist" aria-label="חלקי הדף"></nav>
+<section id="s0" data-t="כסף ומצב"></section><section id="s1" data-t="מה עושים" hidden></section><section id="s2" data-t="רשת הסוכנים" hidden></section><section id="s3" data-t="רעיונות" hidden></section><section id="s4" data-t="בדיקות" hidden></section>
+</main><div id="tip" role="status"></div>
+<script>
+const D=/*DATA*/null,P=D.plan,$=s=>document.querySelector(s);
+function h(t,a={},...k){const e=document.createElement(t);for(const x in a){if(x=="text")e.textContent=a[x];else if(x.startsWith("on"))e[x]=a[x];else e.setAttribute(x,a[x])}for(const c of k.flat())if(c!=null)e.append(c);return e}
+function v(t,a={},...k){const e=document.createElementNS("http://www.w3.org/2000/svg",t);for(const x in a){if(x=="text")e.textContent=a[x];else if(x.startsWith("on"))e[x]=a[x];else e.setAttribute(x,a[x])}e.append(...k);return e}
+const pct=(x,s=1)=>(s&&x>0?"+":"")+(x*100).toFixed(1)+"%",day=d=>d.slice(8,10)+"/"+d.slice(5,7),ltr=t=>h("bdi",{dir:"ltr",text:t});
+const st=(c,t)=>h("span",{class:"st"},h("i",{style:`background:var(--${c})`}),t);
+const tip=$("#tip");function show(e,l){tip.replaceChildren(...l.map((x,i)=>h(i?"div":"b",{text:x})));tip.style.display="block";const b=e.currentTarget.getBoundingClientRect(),X=e.clientX||b.left+b.width/2,Y=e.clientY||b.top;tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,X+14)+"px";tip.style.top=Math.max(8,Y-tip.offsetHeight-10)+"px"}const hide=()=>tip.style.display="none";
+const tbl=(hd,rows)=>h("div",{class:"scroll"},h("table",{},h("thead",{},h("tr",{},hd.map(x=>h("th",{scope:"col",text:x})))),h("tbody",{},rows.map(r=>h("tr",{},r.map(c=>c instanceof Node?h("td",{},c):typeof c=="object"?h("td",{class:"n",text:c.n}):h("td",{text:c})))))));
+const twin=(hd,r)=>h("details",{},h("summary",{text:"הצגה כטבלה"}),tbl(hd,r));
+$("#built").textContent=`נבנה ב-${D.built} · חשבון paper בלבד · התוכנית: ${P.status}`;
+const secs=[...document.querySelectorAll("section")];function go(i){secs.forEach((s,j)=>{s.hidden=i!=j;tabs[j].setAttribute("aria-selected",i==j);tabs[j].tabIndex=i==j?0:-1})}
+const tabs=secs.map((s,i)=>{s.setAttribute("role","tabpanel");s.setAttribute("aria-label",s.dataset.t);const b=h("button",{role:"tab","aria-controls":s.id,text:s.dataset.t,onclick:()=>go(i)});b.onkeydown=e=>{const d={ArrowLeft:1,ArrowRight:-1}[e.key];if(d){const n=(i+d+secs.length)%secs.length;go(n);tabs[n].focus()}};$("nav").append(b);return b});go(+location.hash.slice(1)||0);
+/* status */
+const L=D.spy.at(-1),gap=L.c/L.a-1,last=D.uptime.slice(-20),up=last.reduce((a,x)=>a+x.n,0)/(last.length*D.runs_max),zero=last.filter(x=>!x.n).length,ok=D.ideas-D.errors,avg=D.spend.reduce((a,x)=>a+x[1],0)/D.spend.length;
+const tile=(l,val,s,n,c="")=>h("div",{class:"card "+c},h("div",{class:"sub",text:l}),h("div",{class:"val"},ltr(val)),s,n?h("div",{class:"sub",text:n}):null);
+const A=D.account,usd=x=>(x<0?"-":"")+"$"+Math.abs(Math.round(x)).toLocaleString("en"),sg=x=>(x>0?"+":"")+usd(x);
+secs[0].append(h("div",{class:"grid tiles"},
+ A?tile("רווח בחשבון הדמו",sg(A.equity-A.start),st(A.equity>=A.start?"good":"crit",pct(A.equity/A.start-1)+" מאז "+day(A.since)),`SPY באותה תקופה: ${pct(A.spy)}`,"hero"):tile("חשבון הדמו","—",st("warn","לא זמין"),"","hero"),
+ A?tile("כסף שלא עובד",Math.round(A.cash/A.equity*100)+"%",st(A.cash/A.equity>.3?"crit":"good",A.cash/A.equity>.3?"רוב החשבון במזומן":"תקין"),`${usd(A.cash)} מתוך ${usd(A.equity)}`):null,
+ tile("זמן פעילות, 20 ימי מסחר",Math.round(up*100)+"%",up>=.95?st("good","תקין"):st("crit","נמוך מדי"),`${zero} ימים בלי אף ריצה`),
+ tile("SPY מול ממוצע 200 יום",pct(gap),gap>0?st("good","קניות מותרות"):st("warn","קניות חסומות"),`סגירה ${L.c.toFixed(0)}, ממוצע ${L.a.toFixed(0)} (${day(L.d)})`),
+ tile("רעיונות שנקנו",`${D.bought.length} / ${D.ideas}`,st("warn","הקנייה ידנית"),`הרעיון האחרון: ${D.last_idea?day(D.last_idea):"אין"}`)));
+/* line chart */
+function lineChart(){const W=540,H=250,m={l:40,r:12,t:10,b:26},S=D.spy,all=S.flatMap(p=>[p.c,p.a]),lo=Math.floor(Math.min(...all)/20)*20,hi=Math.ceil(Math.max(...all)/20)*20,x=i=>m.l+i*(W-m.l-m.r)/(S.length-1),y=z=>m.t+(hi-z)*(H-m.t-m.b)/(hi-lo),g=v("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"SPY מול ממוצע 200 יום"}),step=(hi-lo)>120?40:20;
+for(let z=lo;z<=hi;z+=step)g.append(v("line",{x1:m.l,x2:W-m.r,y1:y(z),y2:y(z),stroke:"var(--grid)"}),v("text",{x:m.l-6,y:y(z)+4,"text-anchor":"end",text:z}));
+for(let i=0;i<5;i++){const j=Math.round(i*(S.length-1)/4);g.append(v("text",{x:x(j),y:H-6,"text-anchor":i==0?"start":i==4?"end":"middle",text:day(S[j].d)}))}
+for(const [k,c] of [["a","--s2"],["c","--s1"]])g.append(v("path",{d:S.map((p,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(p[k]).toFixed(1)).join(""),fill:"none",stroke:`var(${c})`,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+const cr=v("line",{y1:m.t,y2:H-m.b,stroke:"var(--base)",visibility:"hidden"});g.append(cr);g.onpointermove=e=>{const b=g.getBoundingClientRect(),i=Math.max(0,Math.min(S.length-1,Math.round(((e.clientX-b.left)*W/b.width-m.l)/(W-m.l-m.r)*(S.length-1)))),p=S[i];cr.setAttribute("x1",x(i));cr.setAttribute("x2",x(i));cr.setAttribute("visibility","visible");show(e,[day(p.d),`SPY ${p.c.toFixed(1)}`,`ממוצע 200 יום ${p.a.toFixed(1)}`])};g.onpointerleave=()=>{hide();cr.setAttribute("visibility","hidden")};return g}
+function bars(){const U=D.uptime,W=540,H=250,m={l:40,r:8,t:22,b:26},M=60,bw=(W-m.l-m.r)/U.length,y=z=>m.t+(M-z)*(H-m.t-m.b)/M,g=v("svg",{viewBox:`0 0 ${W} ${H}`,role:"group","aria-label":"ריצות ביום"});
+for(const z of [0,20,40,60])g.append(v("line",{x1:m.l,x2:W-m.r,y1:y(z),y2:y(z),stroke:z?"var(--grid)":"var(--base)"}),v("text",{x:m.l-6,y:y(z)+4,"text-anchor":"end",text:z}));
+U.forEach((u,i)=>{const X=m.l+i*bw+1,w=Math.min(24,bw-2),t=y(u.n),r=Math.min(4,y(0)-t);const f=e=>show(e,[`${u.n} ריצות מתוך ${D.runs_max}`,day(u.d)]);if(u.n)g.append(v("path",{d:`M${X} ${y(0)}V${t+r}q0 ${-r} ${r} ${-r}h${w-2*r}q${r} 0 ${r} ${r}V${y(0)}z`,fill:"var(--s1)"}));g.append(v("rect",{x:X-1,y:m.t,width:bw,height:H-m.t-m.b,fill:"transparent",tabindex:0,"aria-label":`${day(u.d)}: ${u.n} ריצות`,onpointermove:f,onpointerleave:hide,onfocus:f,onblur:hide}));if(i%6==0)g.append(v("text",{x:X+w/2,y:H-6,"text-anchor":"middle",text:day(u.d)}))});
+g.append(v("line",{x1:m.l,x2:W-m.r,y1:y(D.runs_max),y2:y(D.runs_max),stroke:"var(--ink2)","stroke-width":1.5,"stroke-dasharray":"6 4"}),v("text",{x:W-m.r,y:y(D.runs_max)-6,"text-anchor":"end",direction:"rtl",text:""}));g.lastChild.setAttribute("text-anchor","start");g.lastChild.textContent=`יעד: ${D.runs_max} ריצות ביום`;return g}
+const F=D.funnel[0][1],card=(t,s,...k)=>h("div",{class:"card"},h("h3",{text:t}),h("p",{class:"sub",text:s}),...k);
+secs[0].append(h("div",{class:"grid two"},
+ A?card("מאיפה הגיע הרווח","כל המניות שנסחרו בחשבון הדמו",tbl(["מניה","רווח או הפסד","רעיון של סוכן האירועים"],A.pnl.map(([t,x])=>[ltr(t),{n:sg(x)},D.bought.includes(t)?"כן":"לא"]))):null,
+ card("הסוכן כבוי ברוב הזמן","מספר ריצות הסריקה המהירה בכל יום מסחר",bars(),twin(["יום","ריצות"],D.uptime.map(u=>[day(u.d),{n:u.n}]))),
+ card(gap>0?"השוק מעל הממוצע":"השוק מתחת לממוצע","SPY, תשעת החודשים האחרונים",h("div",{class:"legend"},h("span",{},h("b",{style:"background:var(--s1)"}),"SPY"),h("span",{},h("b",{style:"background:var(--s2)"}),"ממוצע 200 יום")),lineChart(),twin(["יום","SPY","ממוצע"],D.spy.slice(-30).reverse().map(p=>[day(p.d),{n:p.c.toFixed(2)},{n:p.a.toFixed(2)}]))),
+ card("מהחדשות לרעיונות","מאז 16/11",...D.funnel.map(([l,n])=>h("div",{class:"fr"},h("span",{text:l}),h("div",{},h("div",{class:"b",style:`width:${n/F*100}%`})),h("span",{text:n.toLocaleString("en")})))),
+ card("איפה יש מגמה עכשיו","מעל או מתחת לממוצע 200 יום. תמונת מצב, לא המלצה",tbl(["נכס","מצב","מול הממוצע","12 חודשים"],[...D.assets].sort((a,b)=>b.gap-a.gap).map(a=>[h("span",{},a.name+" ",h("span",{class:"sub"},ltr(a.t))),a.gap>0?"▲ מעל":"▼ מתחת",{n:pct(a.gap)},{n:pct(a.y)}])))));
+/* checks */
+secs[4].append(h("h2",{text:"למה החשבון לא מרוויח"}),h("div",{class:"card crit"},P.critique.map((c,i)=>h("article",{},h("div",{class:"num",text:i+1}),h("h3",{text:c.title}),h("p",{text:c.body}),h("p",{class:"act",text:"מה עושים: "+c.action})))),
+ h("h2",{text:"הגדרות הרווח וההפסד"}),h("div",{class:"card"},h("p",{text:P.exits.verdict}),h("div",{style:"height:10px"}),tbl(["הגדרה (ביחידות ATR)","רווח ממוצע לעסקה","מול SPY","נעצרו בסטופ","הגיעו ליעד"],P.exits.rows.map(r=>[r[0],...r.slice(1).map(x=>/\d/.test(x)?{n:x}:x)])),h("p",{class:"sub",style:"margin-top:10px",text:P.exits.note})),
+ h("h2",{text:"הרחבה לשווקים נוספים"}),h("div",{class:"card"},h("p",{text:P.markets.verdict}),h("div",{style:"height:10px"}),tbl(["תיק","תשואה שנתית","ירידה מרבית","השנה הגרועה"],P.markets.rows.map(r=>[r[0],...r.slice(1).map(x=>({n:x}))])),h("p",{class:"sub",style:"margin-top:10px",text:P.markets.note})),
+ h("h2",{text:"מאיפה יכול להגיע הכסף"}),h("div",{class:"card"},tbl(["מסלול","ההיגיון","ההסתייגות"],P.money.map(m=>[h("strong",{text:m.name}),m.body,m.doubt]))));
+/* network */
+secs[2].append(h("h2",{text:"רשת הסוכנים: התוכנית המלאה"}),h("p",{class:"act",style:"margin-bottom:8px",text:"הרשת עוד לא בנויה. מה שמסומן ״קיים״ עובד היום בתוך תוכנית אחת, ומה שמסומן ״חדש״ הוא תכנון. מתחילים מחמישה סוכנים, בשלב 4 של ״מה עושים״."}),h("p",{text:P.network.rule}),h("p",{class:"sub",style:"margin:8px 0 14px",text:"מסגרת מלאה: קיים או קיים חלקית. מסגרת מקווקוות: חדש. המידע זורם מלמעלה למטה."}),h("div",{class:"card"},P.network.layers.map(l=>h("div",{class:"layer"},h("div",{},h("h3",{text:l.name}),h("span",{class:"sub",text:l.kind})),h("div",{class:"ags"},l.agents.map(a=>h("div",{class:"ag"+(a.state=="חדש"?" new":"")},h("header",{},h("span",{text:a.name}),h("small",{text:a.state})),h("div",{text:a.does}))))))));
+/* ideas */
+const ord=["עכשיו","סבב 1","סבב 2","בחינה","אחר כך","נדחה"];secs[3].append(h("h2",{text:`${P.ideas.length} רעיונות, כולל אלה שנדחו`}),h("p",{class:"sub",style:"margin-bottom:12px",text:"״היסטוריה״: האם אפשר לבדוק את הרעיון על העבר בנתונים חינמיים. התשואות הן מהעבר ולא הבטחה."}),h("div",{class:"card"},tbl(["רעיון","תחום","מתי","למה זה יכול לעבוד","למה זה יכול להיכשל","היסטוריה"],[...P.ideas].sort((a,b)=>ord.indexOf(a.stage)-ord.indexOf(b.stage)).map(i=>[h("strong",{text:i.name}),i.area,i.stage,i.why,i.risk,i.hist]))));
+/* todo */
+secs[1].append(h("h2",{text:"רשימת המשימות, לפי הסדר"}),h("p",{class:"sub",style:"margin-bottom:16px",text:"״בסיס״: ״נבדק״ פירושו שההנחה נבדקה בנתונים, בקוד או בתיעוד, ולא שהרווח מובטח. שלב 1 קודם לכול. שלב 3 לא מעכב את האחרים."}),...P.todo.map((g,i)=>h("div",{class:"step"+(i==0?" now":"")},h("div",{class:"dot",text:i+1}),h("div",{class:"card"},h("h3",{text:g.name.split(": ")[1]}),h("p",{class:"sub",style:"margin-bottom:8px",text:g.goal}),tbl(["","#","משימה","פירוט","סיימנו כש","בסיס","מי"],g.tasks.map(t=>[t.status=="בוצע"?"☑":t.status=="בעבודה"?"◐":"☐",{n:t.id},h("strong",{text:t.t}),t.d,t.done_when,t.e,t.who])))))));
+</script></body></html>
