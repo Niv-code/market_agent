@@ -1,0 +1,15 @@
+[Unit]
+Description=Market agent phone app (listens on 127.0.0.1:8080; Tailscale serves it over HTTPS)
+After=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/.venv/bin/python scripts/app_run.py --port 8080
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

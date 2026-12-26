@@ -11,7 +11,11 @@ BAD_EVENTS = {"bankruptcy", "legal", "restructuring", "management", "accounting_
 TG_RETRY_WAITS = (5, 15, 45)      # seconds. Right after the PC wakes the network can take a while to come back.
 
 def tg_send(text: str, doc_path: str | None = None) -> bool:
-    """True only if Telegram accepted the message. Never raises, and never prints exception text (it contains the bot token)."""
+    """True only if Telegram accepted the message. Never raises, and never prints exception text (it contains the bot token).
+    Every message also goes to the phone app (inbox.py); after the move off Telegram, Telegram only gets warnings."""
+    from . import inbox
+    inbox.add(text)
+    if not inbox.telegram_wanted(text): return True
     tok, chat = env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")
     if not (tok and chat):
         print("[telegram not configured -> printing]\n" + text); return False

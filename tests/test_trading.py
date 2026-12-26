@@ -176,4 +176,4 @@ def test_sweep_never_borrows_after_a_failed_step(con):
 def test_daily_message_ignores_dead_positions_in_day_change():
     s = snap(cash=94485.0, positions=[pos("AES", 6016)], dead={"AES"})
     m = rp.daily_message("26/12", dict(equity="100501", last_equity="94485"), s, {"last_report_equity": 94485.0}, 0.0, [])
-    assert "+$6,016" not in m and "AES" in m and "$94,485" in m
+    assert "6,016 (" not in m and "+" not in m and "AES" in m and "$94,485" in m

@@ -6,8 +6,9 @@ import pandas as pd
 from . import book
 
 SLEEVE_HE = {"engine": "מנוע השווקים", "ideas": "רעיונות הסוכן", "cash": "ריבית (BOXX)", "manual": "קניות ידניות"}
-usd = lambda x: ("-" if x < 0 else "") + f"${abs(x):,.0f}"
-sgn = lambda x: ("+" if x > 0 else "") + usd(x)
+LTR = lambda t: f"\u2066{t}\u2069"          # keeps "+$27" / "-$5" in order inside Hebrew text (Telegram and the app)
+usd = lambda x: LTR(f"-${abs(x):,.0f}") if x < 0 else f"${x:,.0f}"
+sgn = lambda x: LTR(("+" if x > 0 else "-" if x < 0 else "") + f"${abs(x):,.0f}")
 
 def trades_message(done: list, problems: list) -> str | None:
     """One message per cycle, only when something happened. Cash-fund moves are summed into one line."""

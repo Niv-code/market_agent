@@ -1,13 +1,17 @@
 [Unit]
-Description=Market agent scheduler
+Description=Market agent scheduler (data, news agent, automatic paper trading, messages)
 After=network-online.target
+Wants=network-online.target
 
 [Service]
 User=__USER__
 WorkingDirectory=__DIR__
 ExecStart=__DIR__/.venv/bin/python scripts/scheduler.py
+StandardOutput=append:__DIR__/logs/scheduler.out
+StandardError=append:__DIR__/logs/scheduler.out
 Restart=always
 RestartSec=30
+NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target

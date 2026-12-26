@@ -14,15 +14,15 @@ from market_agent import notify as n
 from market_agent.trading import book, engine, executor as ex, report as rp
 
 def status_text() -> str:
-    """No database access: the Telegram 'מצב' command must answer even while a scheduler job holds the database."""
-    b = AlpacaPaper(); pos = b.positions(); st = ex.load_state()
-    snap = book.snapshot(b.account(), pos, ex.dead_symbols(b, pos), set(st.get("idea_symbols", []))); v = snap["val"]
-    mode = "⏸ קניות עצורות" if ex.PAUSED.exists() else ("🟢 מסחר אוטומטי פועל" if ex.ENABLED.exists() else "⚪ מסחר אוטומטי כבוי")
-    held = [f"{book.name(s)}" for s, h in snap["held"].items() if h["sleeve"] == "engine"]
-    return "\n".join([mode, f"החשבון: {rp.usd(snap['equity'])}", f"מנוע השווקים: {rp.usd(v['engine'])}", f"רעיונות הסוכן: {rp.usd(v['ideas'])}",
-                      f"ריבית (BOXX): {rp.usd(v['cash'])}", f"מזומן: {rp.usd(snap['cash'])}",
+    """What the Telegram 'מצב' command answers. No database access, so it works while a job holds the database."""
+    from market_agent.trading import status
+    d = status.data(AlpacaPaper()); v = d["sleeves"]
+    mode = {"paused": "⏸ קניות עצורות", "on": "🟢 מסחר אוטומטי פועל", "off": "⚪ מסחר אוטומטי כבוי"}[d["mode"]]
+    held = [r["name"] for r in d["positions"] if r["sleeve"] == "engine"]
+    return "\n".join([mode, f"החשבון: {rp.usd(d['equity'])}", f"מנוע השווקים: {rp.usd(v['engine'])}", f"רעיונות הסוכן: {rp.usd(v['ideas'])}",
+                      f"ריבית (BOXX): {rp.usd(v['cash'])}", f"מזומן: {rp.usd(d['cash'])}",
                       *(["המנוע מחזיק: " + ", ".join(held)] if held else []),
-                      *(["🛑 עצורים: " + ", ".join(rp.SLEEVE_HE[s] for s in st["stopped"])] if st.get("stopped") else [])])
+                      *(["🛑 עצורים: " + ", ".join(rp.SLEEVE_HE[s] for s in d["stopped"])] if d["stopped"] else [])])
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--mode", default="cycle", choices=["cycle", "report", "weekly", "status"])

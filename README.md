@@ -128,7 +128,8 @@ nohup .venv/bin/python scripts/scheduler.py >> logs/scheduler.out 2>&1 &
 | `scripts/place_orders.py` | Old earnings-rule orders (dry run unless `--send`). |
 | `scripts/trade_run.py --mode cycle --dry-run` | What the trading cycle would do now (sends nothing). `--mode status` / `report` / `weekly` too. |
 | `scripts/backup_db.py` | Daily database backup (keeps 5, each checked by opening it). |
-| `pytest -q tests` | All tests (86). |
+| `scripts/app_run.py` | The phone app's server (http://127.0.0.1:8080). |
+| `pytest -q tests` | All tests (96). |
 
 ## Automatic trading (paper account)
 
@@ -144,6 +145,15 @@ No borrowing: a buy larger than the cash on hand is refused (the account has 4x 
 buying until `המשך`. Positions that can no longer trade (AES, stuck in a merger) are left out of every number.
 Every order carries its owner in `client_order_id` (`engine-…`, `ideas-…`, `cash-…`) and is logged in the `trade_log` table.
 Restore a backup: stop the scheduler, copy `data/backups/market-<date>.duckdb` over `data/market.duckdb`, start it again.
+
+## Phone app
+
+An installable web app (no app store): account value and split, holdings with profit, every message the system sends, a button
+that stops new buys, and push notifications. Server: `src/market_agent/app/server.py`, started by `scripts/app_run.py` (port 8080,
+this machine only). On the server, Tailscale serves it over HTTPS to your phone: see [deploy/README.md](deploy/README.md).
+- Login: `APP_PASSWORD` in `.env` (10+ characters). 5 wrong tries lock logins for 15 minutes. The app can pause/resume buying, nothing else.
+- Every message also lands in `data/inbox.sqlite` and is pushed to phones that turned notifications on.
+- Moving off Telegram: create `data/TELEGRAM_ALERTS_ONLY` and Telegram only gets warnings (⚠ / 🛑); everything still reaches the app.
 
 ## Switches and controls
 

@@ -1,12 +1,25 @@
-# Moving the scheduler to a server (24/7, PC can be off)
+# Moving the system to a server (24/7, the PC can be off)
 
-When: any time you want clean uptime for the forward test (an always-free cloud VM costs nothing), or once the results justify it.
+The server runs two services: the scheduler (data, news agent, automatic paper trading, messages) and the phone app.
+The phone reaches the app through **Tailscale**: a private network between your server and your phone with real HTTPS.
+Nothing is open to the internet except SSH (key only, no passwords).
 
-1. Create a small Ubuntu server (1 vCPU / 2 GB RAM is enough). Oracle Cloud "Always Free" works; so does any ~$4/month VPS.
-2. On the server: `git clone <your repo>` (or copy this folder), then `bash deploy/setup_vps.sh`.
-3. From your PC copy the two things git does not hold (secrets and data):
-   `scp .env user@server:market_agent/.env` and `scp data/market.duckdb user@server:market_agent/data/`
-   (stop the PC scheduler first so the database file is not copied mid-write; the PC and server must never run together).
-4. `sudo systemctl start market-agent` then `journalctl -u market-agent -f`. It restarts itself after crashes and reboots.
-5. Delete the Windows start-up script (`MarketAgentScheduler.vbs` in the Startup folder) so the PC no longer starts one.
-Paper trading stays paper: broker.py refuses any non-paper endpoint wherever it runs.
+## Steps
+
+| # | Who | What |
+|---|---|---|
+| 1 | you | Hetzner Cloud → new server: **CX22**, **Ubuntu 24.04**, any EU location (~€4.5/month). Under *SSH keys* paste the text of `~/.ssh/oracle_market_agent.pub` (show it with `cat ~/.ssh/oracle_market_agent.pub`; it is the public half, safe to paste). Send me only the IP. |
+| 2 | me / you | `bash deploy/move_to_server.sh <IP>`: prepares the server, stops the PC scheduler, copies code + `.env` + data over SSH, starts both services. |
+| 3 | you | Free Tailscale account (tailscale.com, sign in with Google/GitHub). In its admin page → *DNS*: turn on **MagicDNS** and **HTTPS Certificates**. |
+| 4 | you | On the server: `ssh -i ~/.ssh/oracle_market_agent root@<IP>` then `tailscale up` (open the link it prints) and `tailscale serve --bg 8080`. It prints the app address, `https://<name>.<tailnet>.ts.net`. |
+| 5 | you | Phone: install the Tailscale app and sign in with the same account. Open the app address. iPhone: Share → *Add to Home Screen*, open it from the icon, then "הפעל התראות". Android: Chrome menu → *Install app*. |
+| 6 | you | Put a password for the app in `.env` on the server: `APP_PASSWORD=` (at least 10 characters), then `systemctl restart market-agent-app`. |
+| 7 | you | Delete `MarketAgentScheduler.vbs` from the Windows Startup folder so the PC does not start a second copy. |
+
+Paper trading stays paper: `broker.py` refuses any non-paper endpoint wherever it runs.
+
+## Day to day
+- Logs: `ssh -i ~/.ssh/oracle_market_agent market@<IP> 'tail -f market_agent/logs/scheduler.out'`
+- Update the code after a commit: `bash deploy/move_to_server.sh <IP> --no-setup` (stops the PC scheduler if it runs, copies, restarts).
+- Restart: `systemctl restart market-agent market-agent-app` (as root). Both restart themselves after a crash or a reboot.
+- Backups: `data/backups/` on the server, 5 days. Restore: stop `market-agent`, copy one over `data/market.duckdb`, start it.
