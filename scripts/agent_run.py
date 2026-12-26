@@ -84,16 +84,7 @@ else:
                                  risk_usd=b["shares"] * Params().atr_stop * b["atr"], status="idea", skip_reason=None))
             live.insert_signals(con, pd.DataFrame(rows)); print(f"logged {len(rows)} BUY ideas to the forward test")
 
-# ---- optional paper orders (data/AUTO_PAPER_ORDERS) and the 10-session exit
-if (ROOT / "data/AUTO_PAPER_ORDERS").exists() and not a.no_send:
-    try:
-        from market_agent.broker import AlpacaPaper
-        br = AlpacaPaper(); hist = con.execute("SELECT * FROM agent_ideas").df()
-        due = orders.exits_due(hist, P["C"].index, pd.Timestamp(now_et.date())) if len(hist) else []
-        if due and (a.kind != "hourly" or now_et.hour >= 15): print("paper exits:", orders.close_due(due, br, dry_run=False))
-        if delivered and ideas["buy"]: print("paper orders:", orders.place(ideas["buy"], br, dry_run=False))
-    except Exception as e:
-        print(f"paper order step failed: {type(e).__name__}: {e}"); n.tg_send(f"⚠ Agent paper-order step failed: {type(e).__name__}: {str(e)[:150]}")
+# Orders are placed by scripts/trade_run.py (market engine, ideas with caps, cash in BOXX), not here.
 
 print(status)                      # last line, so the scheduler log always shows whether Telegram got it
 if send and not delivered: sys.exit(1)

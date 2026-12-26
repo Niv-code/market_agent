@@ -53,8 +53,10 @@ Start it once and leave it running. Times are US Eastern, trading days only.
 | 08:30 | Pre-open: full news refresh, report, two Telegram messages (your positions + the agent) |
 | every 15 min, 07:10-19:55 | SEC fast path (new filings + press-release text), then the agent reads them (covers after-hours earnings) |
 | 09:30 ... 15:30, 16:00 | Hourly scan: message only if something changed |
-| 16:35 | Post-close: prices, ledger, report, two Telegram messages |
-| Friday 17:00 | Weekly health check (uptime gaps, LLM spend, forward-test status) |
+| 09:40 ... 15:55, every 15 min | Trading cycle (`trade_run.py --mode cycle`): 10-day exits, monthly engine rebalance, new ideas, cash to BOXX |
+| 16:35 | Post-close: prices, ledger, report, two Telegram messages, daily account summary, database backup, dashboard |
+| always, every ~45 s | Telegram commands (מצב / עצור / המשך) and the heartbeat ping (`HEALTHCHECK_URL` in `.env`) |
+| Friday 17:00 | Weekly health check (uptime gaps, LLM spend, forward-test status) and the engine-vs-rule check |
 
 The PC must be on and awake during the US market day (about 15:30-23:40 Israel time). See [deploy/](deploy/) for moving it to a 24/7 server.
 
@@ -124,14 +126,32 @@ nohup .venv/bin/python scripts/scheduler.py >> logs/scheduler.out 2>&1 &
 | `scripts/weekly_check.py --no-send` | The Friday health check, printed. |
 | `scripts/freshness.py` | Is every data source up to date? |
 | `scripts/place_orders.py` | Old earnings-rule orders (dry run unless `--send`). |
-| `pytest -q tests` | All tests (44). |
+| `scripts/trade_run.py --mode cycle --dry-run` | What the trading cycle would do now (sends nothing). `--mode status` / `report` / `weekly` too. |
+| `scripts/backup_db.py` | Daily database backup (keeps 5, each checked by opening it). |
+| `pytest -q tests` | All tests (86). |
+
+## Automatic trading (paper account)
+
+How the money is split (limits enforced in `src/market_agent/trading/book.py` before every buy, tested in `tests/test_trading.py`):
+
+| Part | Share of the account | Rule |
+|---|---|---|
+| Market engine | up to 70% | Monthly: 43 ETFs (US sectors, countries, bonds, gold, commodities, real estate) + BTC/ETH. Holds the 6 strongest with positive 3/6/12-month momentum that are above their 200-day average, 1/6 each. Empty slots stay in BOXX. Crypto at most 15%. Rule: `trading/engine.py`. |
+| Agent ideas | up to 30%, 3% each | Bought within a day of the BUY message, with stop and target attached (GTC), sold at day 10. |
+| BOXX | the rest, minus ~1% cash | A T-bill fund whose interest is in its price (paper pays no dividends, so BIL/SGOV would earn nothing). Sold first whenever a buy needs cash. |
+
+No borrowing: a buy larger than the cash on hand is refused (the account has 4x margin). A part that loses 10% of its starting money stops
+buying until `המשך`. Positions that can no longer trade (AES, stuck in a merger) are left out of every number.
+Every order carries its owner in `client_order_id` (`engine-…`, `ideas-…`, `cash-…`) and is logged in the `trade_log` table.
+Restore a backup: stop the scheduler, copy `data/backups/market-<date>.duckdb` over `data/market.duckdb`, start it again.
 
 ## Switches and controls
 
 | Control | Effect |
 |---|---|
 | `data/AGENT_ENABLED` (empty file) | Present = the agent sends Telegram messages and logs ideas. Delete it to silence the agent. |
-| `data/AUTO_PAPER_ORDERS` (empty file) | Present = BUY ideas also become Alpaca **paper** bracket orders (stop + target) with a 10-session exit. Off by default. |
+| `data/AUTO_TRADING` (empty file) | Present = automatic orders in the Alpaca **paper** account (see "Automatic trading" below). Absent = the cycle only prints what it would do. |
+| `data/TRADING_PAUSED` (empty file) | Present = no new buys (exits, stops and targets keep working). Telegram `עצור` creates it, `המשך` removes it. |
 | `config/holdings.yaml` (private, git-ignored; copy from `holdings.example.yaml`) | Stocks you own *outside* the Alpaca paper account (real money, another broker). Alpaca paper positions are read automatically. |
 | `config/llm.yaml` | Models, prices and the **$1/day** spending cap (enforced before every call). |
 

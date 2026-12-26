@@ -31,6 +31,8 @@ alpaca_ok = False                                   # True only when we really r
 try:
     from market_agent.broker import AlpacaPaper
     broker_pos = AlpacaPaper().positions(); alpaca_ok = True
+    from market_agent.trading.book import alerts_apply             # engine funds, crypto and BOXX are monthly holdings, not stop/target trades
+    broker_pos = [x for x in broker_pos if alerts_apply(x["symbol"])]
     if broker_pos:
         atr = {}
         for x in broker_pos:

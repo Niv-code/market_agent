@@ -76,6 +76,7 @@ def job(kind, force=False):
                 if kind in ("fast", "pre_open", "hourly"): fresh_prices()
                 if kind == "weekly":
                     if not sh(["scripts/weekly_check.py"], "weekly check"): alert("⚠ Scheduler: weekly check failed.")
+                    sh(["scripts/trade_run.py", "--mode", "weekly"], "trade weekly")
                     return
                 if kind == "fast":                       # SEC 8-Ks + press-release text, then the agent reads them (incl. after-hours earnings)
                     if sh(["scripts/sec_fast.py"], "sec_fast", timeout=900):
@@ -83,6 +84,8 @@ def job(kind, force=False):
                         # open positions (stop / target / +2 ATR advice) every 15 min in regular hours; it only sends when something is new
                         if 9.5 <= now.hour + now.minute / 60 <= 16 and not sh(["scripts/notify_run.py", "--kind", "hourly"], "notify fast"):
                             alert("⚠ Scheduler: position check (fast) failed.")
+                        if 9.5 <= now.hour + now.minute / 60 < 16 and not sh(["scripts/trade_run.py", "--mode", "cycle"], "trade cycle", timeout=900):
+                            alert("⚠️ מחזור המסחר האוטומטי נכשל. פרטים בלוג.")
                     else: alert("⚠ Scheduler: SEC fast poll failed.")
                     return
                 if kind == "pre_open":
@@ -96,6 +99,10 @@ def job(kind, force=False):
                         alert(f"⚠ Scheduler: agent '{kind}' step failed (main report unaffected). See logs/scheduler.log.")
                 if ok: ok = sh(["scripts/notify_run.py", "--kind", kind], f"notify {kind}")
                 if not ok: alert(f"⚠ Scheduler: '{kind}' job FAILED. Check logs/scheduler.log on your PC.")
+                if kind == "post_close":
+                    if not sh(["scripts/trade_run.py", "--mode", "report"], "trade report"): alert("⚠️ הסיכום היומי של החשבון נכשל.")
+                    if not sh(["scripts/backup_db.py"], "backup", timeout=600): alert("⚠️ הגיבוי היומי של מסד הנתונים נכשל.")
+                if kind in ("pre_open", "post_close"): sh(["scripts/build_dashboard.py"], "dashboard", timeout=300)
                 if kind in cu.RUNS: cu.mark_done(STATE, kind, str(now.date()))       # it ran (a failure was already alerted)
             except Exception:
                 log(traceback.format_exc()); alert(f"⚠ Scheduler: '{kind}' crashed: {traceback.format_exc().splitlines()[-1][:200]}")
@@ -119,6 +126,24 @@ def tick():
             alert(f"⚠ Scheduler was frozen {gap/60:.0f} min ({t0:%a %H:%M} to {t1:%a %H:%M} ET), probably the PC slept or the lid was closed. "
                   f"Jobs in that window were skipped.")
     threading.Thread(target=catch_up, daemon=True).start()   # in its own thread, so a slow send never delays gap detection
+    threading.Thread(target=side_tasks, daemon=True).start()
+
+_last_ping = [0.0]; _tr = []
+def side_tasks():
+    """Telegram commands (מצב / עצור / המשך) and the external heartbeat. Neither touches the database."""
+    try:
+        from market_agent.trading import commands
+        from market_agent import notify
+        if not _tr:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("trade_run", ROOT / "scripts/trade_run.py"); m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m); _tr.append(m)
+        commands.poll(_tr[0].status_text, notify.tg_send)
+    except Exception as e: log(f"telegram commands: {type(e).__name__}")
+    url = __import__("market_agent.env", fromlist=["get"]).get("HEALTHCHECK_URL")
+    if url and time.time() - _last_ping[0] > 300:
+        try: __import__("requests").get(url, timeout=10); _last_ping[0] = time.time()
+        except Exception: pass
 
 opts = dict(coalesce=True, max_instances=1, misfire_grace_time=1800)
 sched.add_job(job("pre_open"), CronTrigger(day_of_week="mon-fri", hour=8, minute=30, timezone=ET), id="pre_open", **opts)

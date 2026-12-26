@@ -78,3 +78,12 @@ and trend/liquidity filters). Every idea is logged to `paper_signals` with strat
   4. Missing data now blocks a BUY ("not enough price history"). Before, a missing 50/200-day average could let a stock pass
      the downtrend filter. Young spin-offs (FDXF, HONA, VYLR) stay blocked until they have about 200 trading days.
   No idea sent so far was affected (all earlier ideas had full price history and were index members when sent).
+- 2026-12-26 (automatic paper trading; made before any automatic order was sent):
+  1. BUY ideas are now bought automatically in the Alpaca paper account by `scripts/trade_run.py`, with the stop and target
+     attached (GTC) and the 10-session exit. The size is capped at 3% of the account per idea and 30% for all ideas together,
+     and a buy is never paid with margin. This changes only HOW MUCH is bought, never WHICH ideas are sent or how they are scored.
+  2. The pre-registered measurement is unchanged: 10-session close-to-close return vs SPY minus 0.1%, for every idea sent,
+     bought or not. The real fills are reported separately as the profit of the "ideas" part of the account.
+  3. The rest of the account is run by a separate market engine (monthly trend rotation over 43 ETFs + BTC/ETH, rule fixed in
+     `src/market_agent/trading/engine.py`) and a cash fund (BOXX). They are not part of this test.
+  4. The old optional order switch (data/AUTO_PAPER_ORDERS) is removed; the new switch is data/AUTO_TRADING.

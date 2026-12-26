@@ -39,11 +39,26 @@ class AlpacaPaper:
         raise RuntimeError("too many fills to page through")      # better no day count than a wrong one
     def cancel_all(self): return self._req("DELETE", "/v2/orders")
 
-    def bracket_buy(self, symbol: str, qty: int, stop: float, target: float, dry_run=True):
-        """Market buy at next open with attached stop-loss and take-profit (OCO)."""
+    def asset(self, symbol: str): return self._req("GET", f"/v2/assets/{symbol.replace('/', '%2F')}")
+    def order(self, order_id: str): return self._req("GET", f"/v2/orders/{order_id}")
+
+    def market_order(self, symbol: str, side: str, client_order_id: str, notional: float | None = None, qty: float | None = None,
+                     dry_run=True):
+        """Market order by dollar amount (fractional, ETFs and crypto) or by quantity. Crypto must be GTC; stocks/ETFs DAY."""
+        if (notional is None) == (qty is None): raise ValueError("give notional OR qty")
+        if notional is not None and notional > MAX_ORDER_PCT * 10 * float(self.account()["equity"]): raise ValueError("order larger than the account")
+        crypto = "/" in symbol
+        order = {"symbol": symbol, "side": side, "type": "market", "time_in_force": "gtc" if crypto else "day",
+                 "client_order_id": client_order_id, **({"notional": f"{notional:.2f}"} if notional is not None else {"qty": f"{qty}"})}
+        if dry_run: print("[DRY RUN] would send:", order); return dict(order, id=None, status="dry_run")
+        return self._req("POST", "/v2/orders", json=order)
+
+    def bracket_buy(self, symbol: str, qty: int, stop: float, target: float, dry_run=True, client_order_id: str | None = None):
+        """Market buy with attached stop-loss and take-profit (OCO). GTC, so the stop and target stay in place for the whole
+        holding period (with DAY they expired at the first close and the position was left unprotected)."""
         eq = float(self.account()["equity"])
         order = {"symbol": symbol, "qty": str(int(qty)), "side": "buy", "type": "market",
-                 "time_in_force": "day", "order_class": "bracket",
+                 "time_in_force": "gtc", "order_class": "bracket", **({"client_order_id": client_order_id} if client_order_id else {}),
                  "take_profit": {"limit_price": f"{target:.2f}"},
                  "stop_loss": {"stop_price": f"{stop:.2f}"}}
         if stop >= target:
@@ -58,6 +73,9 @@ class AlpacaPaper:
         """Time-exit: cancel the resting stop/target legs, then close the position at market."""
         if dry_run:
             print(f"[DRY RUN] would cancel open orders for {symbol} and close its position"); return None
-        for o in self.orders("open"):
-            if o["symbol"] == symbol: self._req("DELETE", f"/v2/orders/{o['id']}")
+        mine = [o["id"] for o in self.orders("open") if o["symbol"].replace("/", "") == symbol.replace("/", "")]
+        for i in mine: self._req("DELETE", f"/v2/orders/{i}")
+        for _ in range(20):                        # cancels are not instant; selling while a leg still holds the shares is rejected
+            if not any(o["id"] in mine for o in self.orders("open")): break
+            __import__("time").sleep(0.5)
         return self._req("DELETE", f"/v2/positions/{symbol}")
