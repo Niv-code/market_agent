@@ -87,3 +87,13 @@ and trend/liquidity filters). Every idea is logged to `paper_signals` with strat
   3. The rest of the account is run by a separate market engine (monthly trend rotation over 43 ETFs + BTC/ETH, rule fixed in
      `src/market_agent/trading/engine.py`) and a cash fund (BOXX). They are not part of this test.
   4. The old optional order switch (data/AUTO_PAPER_ORDERS) is removed; the new switch is data/AUTO_TRADING.
+- 2026-12-28 (critic agent, plan task 4.6; written before any verdict was recorded):
+  1. The Pro critic now also gives a verdict, `pass` or `reject` (reject only when the text gives a concrete reason the trade
+     is likely to lose within 10 sessions). Prompt version `c2`. Verdicts are stored on the agents' board (data/agents.sqlite,
+     agent `critic`, kind `verdict`, key = the idea's signal_id).
+  2. Shadow mode: the verdict never changes which ideas are sent, logged or bought. The forward test measurement is unchanged.
+  3. Measure (`agent/critic_eval.py`): the same 10-session return vs SPY minus 0.1% as the forward test, for rejected vs passed.
+  4. Decision, once at least 40 ideas have finished their 10 sessions and at least 8 of them were rejected: if rejected ideas
+     averaged at least 1 point worse than passed ones, with a t-value of -1.5 or lower, the critic is proposed as a filter
+     (it blocks buys of rejected ideas). It becomes one only after the user approves, as a new dated amendment.
+     Otherwise it stays informational. The decision is checked in every monthly review.

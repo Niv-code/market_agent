@@ -43,7 +43,13 @@ spy_close = P["C"]["SPY"]; regime_on = bool(spy_close.iloc[-1] > spy_close.rolli
 recent = {r[0] for r in con.execute("SELECT ticker FROM agent_ideas WHERE sent_at >= now()::TIMESTAMP - to_days(?)", [adv.REPEAT_DAYS]).fetchall()}
 ideas = adv.build_ideas(scores, ctx, held, recent, equity, regime_on, last_earn=adv.last_earnings(con), now=now_utc,
                         next_earn=adv.expected_next_earnings(con), gone=adv.taken_over(con), members=universe.members(con))
-for b in ideas["buy"]: b["risk"] = adv.critic(con, b, notify=n.tg_send)              # informational: never changes what is sent
+for b in ideas["buy"]:                                    # the critic agent: informational, never changes what is sent or bought
+    cr = adv.critic_review(con, b, notify=n.tg_send); b["risk"] = cr["risk"]
+    try:
+        from market_agent import agents
+        agents.write("critic", "verdict", dict(cr, ticker=b["ticker"], price=b["price"], version=adv.CRITIC_VERSION),
+                     key=f"{now_et.date()}:{b['ticker']}:agent_catalyst")          # the same id the idea is logged under
+    except Exception as e: print(f"(critic verdict not recorded: {type(e).__name__})")
 try: adv.add_live_price(ideas["buy"], n.get_quotes([b["ticker"] for b in ideas["buy"]]))   # display only (pre-market gap)
 except Exception as e: print(f"(live price unavailable: {type(e).__name__})")
 macro = adv.macro_note(con, notify=n.tg_send) if a.kind == "pre_open" else None

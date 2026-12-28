@@ -24,3 +24,6 @@ Paper trading stays paper: `broker.py` refuses any non-paper endpoint wherever i
 - `move_to_server.sh` was for the one-time move (2026-12-28) and now refuses to run, so the old PC data can never overwrite the server's.
 - Restart: `systemctl restart market-agent market-agent-app` (as root). Both restart themselves after a crash or a reboot.
 - Backups: `data/backups/` on the server, 5 days. Restore: stop `market-agent`, copy one over `data/market.duckdb`, start it.
+- Off-server copy (instead of Hetzner Backups): the laptop's Windows task `MarketAgentPullBackup` runs `deploy/pull_backup.sh --log`
+  daily at 08:00 Israel time (or at the next logon if the laptop was off). It keeps the newest 3 databases plus the inbox,
+  agents' board and trading state in `~/market_agent_server_backups/`. Log: `logs/pull_backup.log`.

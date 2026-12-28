@@ -46,16 +46,20 @@ def main():
         if any("נכשלה" in p for p in out["problems"]): sys.exit(1)
     elif a.mode == "report":
         acc = b.account(); pos = b.positions(); dead = ex.dead_symbols(b, pos); ideas = ex.idea_symbols(con)
-        snap = book.snapshot(acc, pos, dead, ideas); st = ex.load_state()
+        st = ex.load_state(); pipe = ex.pipe_now(st); snap = book.snapshot(acc, pos, dead, ideas, pipe)
         if st.get("start"):
-            st["pnl"] = {k: round(v, 2) for k, v in book.sleeve_pnl(b.fills(), pos, st["start"], ideas, dead).items()}; ex.save_state(st)
+            st["pnl"] = {k: round(v, 2) for k, v in book.sleeve_pnl(b.fills(), pos, st["start"], ideas, dead, pipe).items()}; ex.save_state(st)
+        if not a.no_send:                               # one snapshot a day on the agents' board: the monthly review reads it
+            from market_agent import agents
+            agents.write("account", "sleeves", dict(equity=round(snap["equity"], 2), val={k: round(x, 2) for k, x in snap["val"].items()},
+                                                    pnl=st.get("pnl", {}), cash=round(snap["cash"], 2)), key=str(now.date()))
         div = rp.missing_dividends(b.fills(), st["start"]) if st.get("start") else 0.0
         names = [book.name(s) for s, h in snap["held"].items() if h["sleeve"] == "engine"]
         send(rp.daily_message(f"{now:%d/%m}", acc, snap, st, div, names))
         st["last_report_equity"] = round(snap["equity"], 2); ex.save_state(st)
     elif a.mode == "weekly":
         st = ex.load_state(); hist = st.setdefault("engine_week", [])
-        pos = b.positions(); snap = book.snapshot(b.account(), pos, ex.dead_symbols(b, pos), ex.idea_symbols(con))
+        pos = b.positions(); snap = book.snapshot(b.account(), pos, ex.dead_symbols(b, pos), ex.idea_symbols(con), ex.pipe_now(st))
         val = snap["val"]["engine"]
         flows = sum(r[0] if r[1] == "buy" else -r[0] for r in con.execute(
             "SELECT usd, side FROM trade_log WHERE sleeve='engine' AND status<>'failed' AND ts >= now()::TIMESTAMP - to_days(7)").fetchall())

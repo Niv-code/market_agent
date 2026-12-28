@@ -6,7 +6,7 @@ set -euo pipefail
 IP=${1:?usage: update_server.sh <server-ip>}
 SSH="ssh -i $HOME/.ssh/market_agent"
 cd "$(dirname "$(readlink -f "$0")")/.."
-git ls-files -z | rsync -az --from0 --files-from=- -e "$SSH" ./ market@$IP:market_agent/
+{ git ls-files -z; git ls-files -z --others --exclude-standard; } | rsync -az --from0 --files-from=- -e "$SSH" ./ market@$IP:market_agent/
 rsync -az -e "$SSH" .python-version market@$IP:market_agent/
 $SSH market@$IP 'cd market_agent && ~/.local/bin/uv sync -q --extra dev'
 echo "== waiting for a running job to finish"

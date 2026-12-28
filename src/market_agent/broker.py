@@ -41,6 +41,11 @@ class AlpacaPaper:
 
     def asset(self, symbol: str): return self._req("GET", f"/v2/assets/{symbol.replace('/', '%2F')}")
     def order(self, order_id: str): return self._req("GET", f"/v2/orders/{order_id}")
+    def portfolio_history(self, start: str, end: str | None = None):
+        """Daily account value (Alpaca keeps it for the account's whole life). start/end as YYYY-MM-DD."""
+        p = {"timeframe": "1D", "start": f"{start}T00:00:00Z", "intraday_reporting": "market_hours"}
+        if end: p["end"] = f"{end}T23:59:59Z"
+        return self._req("GET", "/v2/account/portfolio/history", params=p)
 
     def market_order(self, symbol: str, side: str, client_order_id: str, notional: float | None = None, qty: float | None = None,
                      dry_run=True):

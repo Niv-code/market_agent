@@ -1,0 +1,50 @@
+# Candidate profit sources for the monthly pipeline (plan task 4.3). One is tested each month, in order.
+# Each entry is written BEFORE its test: what it is, why it might earn money, and its exact rule (code: trading/strategies.py).
+# status: waiting -> tested (fail) | passed (waits for the user's approval) -> live (in config/sleeves.yaml) -> closed
+# Every candidate is judged by the same criteria, written once in docs/PIPELINE.md. Results are added there, never edited.
+
+candidates:
+  - id: D1
+    month: 2026-12
+    task: '4.5'
+    name: הגנה בשוק יורד (קרן הפוכה ל-S&P 500)
+    reason: >
+      The engine moves to cash when markets fall, but does not earn from the fall. An inverse S&P 500 fund (SH) gains when
+      the index drops. Held only when SPY is below its 200-day average, it could earn in long falls (2008, 2022) and cushion
+      the account.
+    rule: >
+      At each month-end close: if SPY is below its 200-day average, hold SH with the whole sleeve, else cash.
+      Trade at the next close. Sleeve size if approved: 5% of the account.
+    status: tested (fail)   # tested 2026-12-28
+
+  - id: M1
+    month: 2027-01
+    name: קנייה אחרי ירידה חדה במגמת עלייה
+    reason: >
+      Short drops inside a rising market tend to recover within days (short-term reversal, widely documented on US indices).
+      Different from the engine: days, not months.
+    rule: >
+      Every day at the close: if SPY is above its 200-day average and fell more than 3% over the last 5 trading days, hold IVV
+      (the same S&P 500 index; SPY itself belongs to the engine) with the whole sleeve for 5 trading days, else cash.
+      Size if approved: 5%.
+    status: waiting
+
+  - id: T1
+    month: 2027-02
+    name: אפקט תחילת החודש
+    reason: >
+      US stocks have earned much of their return around the turn of the month (pension and salary flows). A calendar rule,
+      unrelated to news or momentum.
+    rule: >
+      Hold VOO (S&P 500; SPY belongs to the engine) over the first 3 trading days of each month (bought at the close of the
+      last trading day before, sold at the close of the 3rd day), else cash. Uses the exchange calendar. Size if approved: 5%.
+    status: waiting
+
+  - id: D2
+    month: 2027-03
+    name: קרן מגמה בחוזים (managed futures)
+    reason: >
+      Trend-following futures funds earned in 2022, when stocks and bonds fell together, which the engine could not do.
+      History is short (DBMF from 2019), so this test is weak by design and says so.
+    rule: 'Hold DBMF with the whole sleeve, always. Size if approved: 5%.'
+    status: waiting

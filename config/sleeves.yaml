@@ -1,0 +1,7 @@
+# Pipeline sleeves the user approved (plan task 4.3, docs/PIPELINE.md). Each one trades its own strategy from
+# src/market_agent/trading/strategies.py with its own share of the account (default 5%, taken from the ideas' 30%),
+# its own 10% loss stop and its own line in the daily summary. At most 3.
+# A line is added here only after a candidate passed the pipeline AND the user approved it. Closing is done by the
+# portfolio manager (trading/allocator.py) or by deleting the line after the sleeve has sold out.
+# Example:   - {id: M1, share: 0.05, approved: 2027-01-10}
+sleeves: []

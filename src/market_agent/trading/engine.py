@@ -54,16 +54,17 @@ def cap_crypto(w: pd.Series, engine_frac: float = book.CAPS["engine"], crypto_ca
         w = w.copy(); w[c] *= crypto_cap / tot
     return w
 
-def targets_usd(close: pd.DataFrame, equity: float) -> dict:
-    """Dollar target per order symbol (BTC-USD -> BTC/USD)."""
-    w = cap_crypto(target_weights(close))
-    return {book.order_symbol(t): float(x * book.CAPS["engine"] * equity) for t, x in w.items() if x > 0}
+def targets_usd(close: pd.DataFrame, equity: float, engine_frac: float = book.CAPS["engine"]) -> dict:
+    """Dollar target per order symbol (BTC-USD -> BTC/USD). engine_frac = the engine's share of the account (the allocator
+    may raise it); crypto stays at most 15% of the whole account either way."""
+    w = cap_crypto(target_weights(close), engine_frac=engine_frac)
+    return {book.order_symbol(t): float(x * engine_frac * equity) for t, x in w.items() if x > 0}
 
-def plan(targets: dict, held: dict, band: float) -> tuple[list, list]:
+def plan(targets: dict, held: dict, band: float, sleeve: str = "engine") -> tuple[list, list]:
     """(sells, buys) as (symbol, usd, full_exit). A position is changed only when it is more than `band` dollars off target,
     so small price drift does not cause trades. Engine holdings not in the target are sold in full."""
     sells, buys = [], []
-    cur = {s: h["value"] for s, h in held.items() if h["sleeve"] == "engine"}
+    cur = {s: h["value"] for s, h in held.items() if h["sleeve"] == sleeve}
     for s, v in cur.items():
         key = next((t for t in targets if book.norm(t) == book.norm(s)), None)
         if key is None: sells.append((s, v, True))
@@ -73,10 +74,10 @@ def plan(targets: dict, held: dict, band: float) -> tuple[list, list]:
         if tgt - v > band: buys.append((t, tgt - v, False))
     return sells, buys
 
-def fetch_closes(period: str = "2y") -> pd.DataFrame:
+def fetch_closes(period: str = "2y", tickers: list | None = None) -> pd.DataFrame:
     """Daily closes (dividend-adjusted) up to the LAST COMPLETED day, from Yahoo. Today's unfinished bar is dropped."""
     import yfinance as yf
-    px = yf.download(universe(), period=period, auto_adjust=True, progress=False)["Close"]
+    px = yf.download(sorted(set(tickers or universe()) | {"SPY"}), period=period, auto_adjust=True, progress=False)["Close"]
     today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
     px = px[px.index < today]
     return sessions(px).ffill(limit=3)

@@ -52,14 +52,16 @@ def daily_message(when: str, account: dict, snap: dict, state: dict, dividends: 
     v, idle = snap["val"], snap["cash"] / eq if eq else 0
     pnl = state.get("pnl", {})
     lines = [f"📊 סיכום יום {when}", f"החשבון: {usd(eq)}" + (f" (מאז הסיכום הקודם {sgn(day)})" if day is not None else "")]
-    for sl in ("engine", "ideas", "cash"):
+    from .strategies import REGISTRY
+    pipe = [k for k in v if k in REGISTRY]                      # approved pipeline sleeves, each with its own line
+    for sl in ("engine", "ideas", *pipe, "cash"):
         extra = f" · רווח מאז ההתחלה {sgn(pnl[sl])}" if sl in pnl and sl != "cash" else ""
-        lines.append(f"{SLEEVE_HE[sl]}: {usd(v[sl])}{extra}")
+        lines.append(f"{SLEEVE_HE.get(sl) or REGISTRY[sl].name}: {usd(v[sl])}{extra}")
     if v["manual"]: lines.append(f"{SLEEVE_HE['manual']}: {usd(v['manual'])}")
     lines.append(f"מזומן לא מושקע: {idle:.0%}")
     if dividends >= 1: lines.append(f"דיבידנדים שחשבון הדמו לא זיכה (הערכה): {usd(dividends)}")
     if engine_names: lines.append("המנוע מחזיק: " + ", ".join(engine_names))
-    if state.get("stopped"): lines.append("🛑 עצורים אחרי הפסד: " + ", ".join(SLEEVE_HE[s] for s in state["stopped"]))
+    if state.get("stopped"): lines.append("🛑 עצורים אחרי הפסד: " + ", ".join((SLEEVE_HE.get(s) or REGISTRY[s].name) for s in state["stopped"]))
     if v["dead"]: lines.append(f"(לא נספר: {usd(v['dead'])} במניות של חברה שנקנתה על ידי חברה אחרת, {', '.join(snap.get('dead', []))}: "
                                "חשבון הדמו לא משלם עליהן)")
     return "\n".join(lines)

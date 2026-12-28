@@ -55,10 +55,11 @@ Start it once and leave it running. Times are US Eastern, trading days only.
 | 09:30 ... 15:30, 16:00 | Hourly scan: message only if something changed |
 | 09:40 ... 15:55, every 15 min | Trading cycle (`trade_run.py --mode cycle`): 10-day exits, monthly engine rebalance, new ideas, cash to BOXX |
 | 16:35 | Post-close: prices, ledger, report, two Telegram messages, daily account summary, database backup, dashboard |
+| 16:35, first trading day of the month | Monthly review for the month before (`monthly_review.py`): `reports/monthly/<month>.md` + a message |
 | always, every ~45 s | Telegram commands (מצב / עצור / המשך) and the heartbeat ping (`HEALTHCHECK_URL` in `.env`) |
 | Friday 17:00 | Weekly health check (uptime gaps, LLM spend, forward-test status) and the engine-vs-rule check |
 
-The PC must be on and awake during the US market day (about 15:30-23:40 Israel time). See [deploy/](deploy/) for moving it to a 24/7 server.
+Since 2026-12-28 everything runs on the 24/7 server (see [deploy/](deploy/)); code updates go through `deploy/update_server.sh`.
 
 ## What the Telegram messages look like
 
@@ -139,12 +140,23 @@ How the money is split (limits enforced in `src/market_agent/trading/book.py` be
 |---|---|---|
 | Market engine | up to 70% | Monthly: 43 ETFs (US sectors, countries, bonds, gold, commodities, real estate) + BTC/ETH. Holds the 6 strongest with positive 3/6/12-month momentum that are above their 200-day average, 1/6 each. Empty slots stay in BOXX. Crypto at most 15%. Rule: `trading/engine.py`. |
 | Agent ideas | up to 30%, 3% each | Bought within a day of the BUY message, with stop and target attached (GTC), sold at day 10. |
+| Pipeline sleeves | 5% each, at most 3, taken from the ideas' 30% | Only strategies that passed the pipeline (below) and you approved, listed in `config/sleeves.yaml`. None yet. |
 | BOXX | the rest, minus ~1% cash | A T-bill fund whose interest is in its price (paper pays no dividends, so BIL/SGOV would earn nothing). Sold first whenever a buy needs cash. |
 
 No borrowing: a buy larger than the cash on hand is refused (the account has 4x margin). A part that loses 10% of its starting money stops
 buying until `המשך`. Positions that can no longer trade (AES, stuck in a merger) are left out of every number.
 Every order carries its owner in `client_order_id` (`engine-…`, `ideas-…`, `cash-…`) and is logged in the `trade_log` table.
 Restore a backup: stop the scheduler, copy `data/backups/market-<date>.duckdb` over `data/market.duckdb`, start it again.
+
+## The agent network (plan stage 4)
+
+| Agent | Code | What it does |
+|---|---|---|
+| Shared board | `agents.py` (`data/agents.sqlite`) | Every agent writes its result here (critic verdicts, pipeline results, allocator decisions, daily part values, monthly reviews). SQLite in WAL mode: several agents can write at once, unlike DuckDB. |
+| Pipeline | `trading/strategies.py`, `trading/pipeline.py`, `scripts/pipeline_test.py <id>` | One new profit source tested each month by fixed criteria (`docs/PIPELINE.md`); candidates and their rules wait in `config/candidates.yaml`. A pass waits for your approval. |
+| Portfolio manager | `trading/allocator.py` | Monthly, before the engine trades: a part that ran 6 months without profit is closed and its money goes to the engine (if the engine makes money) or stays in BOXX. The engine is never closed by itself: you get a message. |
+| Critic | `agent/advisor.py` (`critic_review`), `agent/critic_eval.py` | Gives each idea a pass/reject verdict. Shadow mode: it never blocks anything until its measured rule says so (pre-registration amendment 2026-12-28) and you approve. |
+| Monthly review | `scripts/monthly_review.py` | Money per part, trades, what was tested, the manager's decision, the critic's numbers, next month's candidate. |
 
 ## Phone app
 
@@ -194,10 +206,10 @@ src/market_agent/
   features.py (60 technical features)  backtest.py  events.py  live.py (paper ledger, reports)  notify.py (Telegram)
   llm.py (DeepSeek client, cache, cost cap)  broker.py (Alpaca paper)  db.py (DuckDB schema)  calendar.py  quality.py
 scripts/       everything you run by hand or the scheduler runs (see tables above)
-config/        llm.yaml, markets.yaml, benchmarks.yaml, holdings.example.yaml (your real holdings.yaml stays local, git-ignored)
-docs/          PRE_REGISTRATION_agent_catalyst.md
+config/        llm.yaml, markets.yaml, benchmarks.yaml, candidates.yaml, sleeves.yaml, holdings.example.yaml (your real holdings.yaml stays local, git-ignored)
+docs/          PLAN.md, PIPELINE.md, PRE_REGISTRATION_agent_catalyst.md, PRE_REGISTRATION_engine.md
 deploy/        files to run the scheduler on a 24/7 server
-tests/         44 tests: no-lookahead, verifier, scoring, filters, forward test, orders, Telegram, budget
+tests/         ~120 tests: no-lookahead, verifier, scoring, filters, forward test, orders, trading limits, app, stage 4
 data/          market.duckdb and evaluation files (git-ignored; back it up yourself)      logs/  reports/
 ```
 

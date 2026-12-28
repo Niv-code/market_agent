@@ -35,6 +35,13 @@ def sh(args, label, timeout=1500):
     log(f"{label}: exit {r.returncode}\n{tail}")
     return r.returncode == 0
 
+def first_session_of_month(now: datetime) -> bool:
+    """True on the first NYSE trading day of the month: the monthly review runs after its close, for the month before."""
+    import exchange_calendars as xc, pandas as pd
+    cal = xc.get_calendar("XNYS"); d = pd.Timestamp(now.date())
+    s = cal.sessions_in_range(d.replace(day=1), d + pd.Timedelta(days=1)).tz_localize(None)
+    return len(s) > 0 and s[0] == d
+
 def in_session(now: datetime, until_close=True) -> bool:
     d = pd.Timestamp(now.date())
     if not cal.is_session(d): return False
@@ -102,6 +109,8 @@ def job(kind, force=False):
                 if kind == "post_close":
                     if not sh(["scripts/trade_run.py", "--mode", "report"], "trade report"): alert("⚠️ הסיכום היומי של החשבון נכשל.")
                     if not sh(["scripts/backup_db.py"], "backup", timeout=600): alert("⚠️ הגיבוי היומי של מסד הנתונים נכשל.")
+                    if first_session_of_month(now) and not sh(["scripts/monthly_review.py"], "monthly review", timeout=900):
+                        alert("⚠️ הסקירה החודשית נכשלה.")
                 if kind in ("pre_open", "post_close"): sh(["scripts/build_dashboard.py"], "dashboard", timeout=300)
                 if kind in cu.RUNS: cu.mark_done(STATE, kind, str(now.date()))       # it ran (a failure was already alerted)
             except Exception:

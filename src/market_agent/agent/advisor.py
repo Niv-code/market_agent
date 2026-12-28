@@ -288,17 +288,30 @@ def _doc_text(con, doc_id) -> str:
 
 def critic(con, idea: dict, notify=None) -> str:
     """Pro, skeptical: the most likely way this particular trade fails. One short line; informational only."""
+    return critic_review(con, idea, notify)["risk"]
+
+CRITIC_VERSION = "c2"
+
+def critic_review(con, idea: dict, notify=None) -> dict:
+    """The critic agent (plan 4.6), one Pro call: the main risk plus a verdict. Shadow mode: the verdict is recorded and
+    measured (agent/critic_eval.py) but never changes which ideas are sent or bought, until the rule in the pre-registration
+    (amendment 2026-12-28) says otherwise and the user approves."""
     import json
     msgs = [{"role": "system", "content": "You are a skeptical risk analyst. Given a news item and a proposed swing trade, name the single "
              "most likely way it fails (what the market may already know, a hidden negative, a timing risk). Use only the text. "
-             'Reply JSON only: {"risk": "<one sentence, at most 22 words>"}'},
+             "Then give a verdict: 'reject' ONLY if the text itself gives a concrete reason this trade is likely to lose within "
+             "10 trading days (for example the good news is already in the price, a cut or a loss is buried in it, new shares "
+             "are being sold, a deal price is below the market price); otherwise 'pass'. "
+             'Reply JSON only: {"risk": "<one sentence, at most 22 words>", "verdict": "pass" or "reject", '
+             '"why": "<the concrete reason if reject, else empty>"}'},
             {"role": "user", "content": f"Trade: BUY {idea['ticker']} at about {idea['price']:.2f}, stop {idea['stop']:.2f}, "
              f"target {idea['target']:.2f}, 10 trading days.\nNews: {_doc_text(con, idea.get('doc_id'))[:2500]}"}]
     try:
-        r = llm.chat(con, "deep", msgs, "agent_critic", max_tokens=150, thinking=False, notify=notify)
-        return str(json.loads(r["text"]).get("risk", ""))[:160]
+        r = llm.chat(con, "deep", msgs, "agent_critic", max_tokens=220, thinking=False, notify=notify)
+        j = json.loads(r["text"]); v = str(j.get("verdict", "")).lower()
+        return dict(risk=str(j.get("risk", ""))[:160], verdict=v if v in ("pass", "reject") else "none", why=str(j.get("why", ""))[:200])
     except Exception:
-        return ""
+        return dict(risk="", verdict="none", why="")
 
 def macro_note(con, notify=None) -> str:
     """Pro: two plain sentences on today's macro backdrop from the last day's headlines and FRED. Informational only."""
