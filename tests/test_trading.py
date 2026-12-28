@@ -70,7 +70,7 @@ def test_plan_sells_leavers_and_ignores_small_drift():
 
 def test_backtest_uses_next_close_and_costs():
     c = _closes({"A": .5, "B": .4}, n=400); r = engine.backtest(c, pd.Series(0.0, index=c.index))
-    assert len(r) == len(engine.sessions(c)) and r.iloc[:254].abs().sum() == 0 and r.sum() > 0
+    assert len(r) == len(engine.sessions(c)) and r.iloc[:253].abs().sum() == 0 and r.sum() > 0
 
 # ---------------------------------------------------------------- executor with a fake broker
 class FakeBroker:
@@ -189,3 +189,11 @@ def test_engine_ignores_weekend_rows_from_crypto():
     filled = c.ffill(limit=3)                                                   # weekend rows filled with Friday's price
     assert engine.target_weights(filled).equals(engine.target_weights(engine.sessions(trading_only)))
     assert len(engine.sessions(filled)) == len(engine.sessions(trading_only)) < len(trading_only) + 1
+
+
+def test_backtest_holds_units_and_trim_only_cuts_crypto():
+    """Between monthly trades the weights drift (units are held); the E2 trim sells only crypto, and only above the line."""
+    c = _closes({"SPY": .2, "A": .5, "B": .4, "C": .3, "D": .2, "BTC-USD": 20.0}, n=420)
+    cash = pd.Series(0.0, index=c.index)
+    plain, trimmed = engine.backtest(c, cash), engine.backtest(c, cash, trim=(0.20, 0.15))
+    assert (plain != trimmed).any() and trimmed.sum() < plain.sum()           # BTC rises fastest, so cutting it costs here

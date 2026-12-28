@@ -81,18 +81,25 @@ def fetch_closes(period: str = "2y") -> pd.DataFrame:
     px = px[px.index < today]
     return sessions(px).ffill(limit=3)
 
-def backtest(close: pd.DataFrame, cash_ret: pd.Series, cost=0.0005, crypto_cost=0.0025) -> pd.Series:
-    """Daily returns of the rule, rebalanced at each month end and traded on the NEXT close. Same functions as live."""
-    close = sessions(close)
-    ret = close.pct_change(fill_method=None)
-    month_ends = close.index.to_series().groupby(close.index.to_period("M")).last()
-    W = pd.DataFrame(0.0, index=close.index, columns=close.columns)
-    for d in month_ends:
-        hist = close.loc[:d]
-        if len(hist) > 252: W.loc[d] = cap_crypto(target_weights(hist))
-    W.loc[~W.index.isin(month_ends)] = np.nan
-    W = W.ffill().fillna(0.0)
-    H = W.shift(2).fillna(0.0)
-    c = np.array([crypto_cost if t in book.CRYPTO else cost for t in close.columns])
-    return (H * ret.fillna(0)).sum(axis=1) + (1 - H.sum(axis=1)) * cash_ret.reindex(close.index).fillna(0) \
-        - (H.diff().abs() * c).sum(axis=1).fillna(0)
+def backtest(close: pd.DataFrame, cash_ret: pd.Series, cost=0.0005, crypto_cost=0.0025, trim=None,
+             engine_frac=book.CAPS["engine"]) -> pd.Series:
+    """Daily returns of the rule, held like the account holds it: units bought at the monthly trade, weights drift with prices
+    until the next trade. Signal at a month-end close, trade at the NEXT close. Same weight functions as live.
+    trim=(hi, lo): between trades, if crypto passes hi of the whole account, sell it back to lo (variant E2)."""
+    close = sessions(close); idx = close.index; ret = close.pct_change(fill_method=None).fillna(0).to_numpy()
+    cr = np.array([c in book.CRYPTO for c in close.columns]); fee = np.where(cr, crypto_cost, cost)
+    trade = {}
+    for d in close.index.to_series().groupby(close.index.to_period("M")).last():
+        i = idx.get_loc(d)
+        if i >= 252 and i + 1 < len(idx): trade[i + 1] = cap_crypto(target_weights(close.iloc[:i + 1])).to_numpy()
+    cash_r = cash_ret.reindex(idx).fillna(0).to_numpy(); v = np.zeros(len(close.columns)); cash = 1.0; eq = []
+    for t in range(len(idx)):
+        v = v * (1 + ret[t]); cash *= 1 + cash_r[t]; e = v.sum() + cash
+        if t in trade:
+            target = trade[t] * e; c = (np.abs(target - v) * fee).sum(); v = target; cash = e - v.sum() - c
+        elif trim and cr.any():
+            hi, lo = trim; share = engine_frac * v[cr].sum() / e          # crypto as a share of the whole account
+            if share > hi:
+                keep = v[cr] * (lo / share); sold = (v[cr] - keep).sum(); v[cr] = keep; cash += sold * (1 - crypto_cost)
+        eq.append(v.sum() + cash)
+    return pd.Series(eq, index=idx).pct_change().fillna(0)

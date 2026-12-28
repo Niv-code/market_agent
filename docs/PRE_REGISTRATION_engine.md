@@ -10,6 +10,7 @@ listed, including the ones that fail. No subset or setting is picked after looki
 |---|---|---|---|
 | E0 | 2026-12-26 | The live rule: 43 ETFs + BTC/ETH (crypto <= 15% of the account), top 6, monthly | live |
 | E1 | 2026-12-28 | E0 + 11 funds (below) | **FAIL** on all 4 criteria: 13.2% vs 16.3%/yr, max drawdown -49.2% vs -43.7% |
+| E2 | 2026-12-28 | E0 + mid-month crypto trim: above 20% of the account, sell back to 15% | **FAIL**: drawdown unchanged (-44.9%), the trim almost never fired |
 
 ## E1 (2026-12-28): 11 more markets (plan task 4.4)
 
@@ -48,3 +49,32 @@ result overstates what can be expected. The ETF list itself has survivorship bia
 Why: high-volatility theme funds (clean energy, biotech, natural gas, uranium, semiconductors) reach the top of the ranking after
 a jump and fall faster than a monthly check can exit. Share of months held: SOXX 51%, URA 26%, XBI 20%, ICLN 18%, ITA 17%.
 The idea behind the test was also wrong: E0 already had an empty slot (money in cash) in only 3% of months since 2016.
+
+## Backtest change (2026-12-28, before E2): hold units, like the account
+
+Until now `engine.backtest` kept the weights fixed every day, as if the portfolio were rebalanced daily. The account holds units
+and trades only monthly, so weights drift. The backtest now does the same. This is a measurement fix, not a rule change.
+E0 with it: ETFs only 9.1%/yr since 2016 (was 9.7%), with crypto 16.2%/yr, max drawdown -44.9% (was 16.3%, -43.7%).
+E1 was measured with the old backtest; it failed by 3 points a year, far more than this 0.1-0.6 point change.
+
+## E2 (2026-12-28): trim crypto between monthly trades
+
+**Reason, written before the test:** the 15% crypto cap is only checked when buying. Between monthly trades bitcoin can rise
+far past it and then fall. The largest fall of E0 since 2016 (-44.9%) began at the crypto peak of January 2018.
+
+**Rule.** Every trading day, if BTC + ETH are worth more than 20% of the account, sell both (in proportion) back to 15%. The
+money waits in cash until the monthly trade. Numbers fixed in advance (the 15% is the existing cap; 20% is a quarter above it);
+no other thresholds are tried.
+
+**Test.** `engine.backtest(..., trim=(0.20, 0.15))` against E0, from 2016-01-01 to 2026-12-24, crypto cost 0.25%/side.
+
+**E2 passes only if ALL hold:**
+1. Max drawdown since 2016 improves by at least **3 points**.
+2. Return since 2016 is no more than **1 point a year** lower.
+3. Since 2022 the return is no more than **0.5 points a year** lower.
+
+**E2 result (run 2026-12-28, after the text above was written).** FAIL on criterion 1. Return 16.3% vs 16.2%/yr, max drawdown
+-44.9% in both, since 2022 equal. The reason written before the test was wrong: crypto almost never passed 20% of the account.
+Bitcoin was the only crypto fund until late 2018, held at 1/6 of the engine (about 12% of the account). The fall from January
+2018 to March 2020 is bitcoin's 2018 crash at that weight plus the March 2020 crash, not drift past the cap. The engine-level
+drawdown also overstates the account's: the engine is 70% of the account, the rest is in BOXX and stock ideas.
