@@ -26,4 +26,5 @@ Make money as a side income, from any market, index or asset class. This is a se
 - Known traps: Alpaca paper pays no dividends and never completes mergers (AES stuck). Alpaca news history starts in 2026.
   Our S&P 500 price history uses today's members (survivorship bias): prefer ETFs or delisted-inclusive data for tests.
 - Tested and rejected so far (2016-2024): technical/ML stock picking, post-earnings drift on the 2025+ holdout, insider cluster
-  buys in S&P 500, speed after earnings, put-writing, 2x leverage, currency ETFs, merger arbitrage, changing stop/target alone.
+  buys in S&P 500, speed after earnings, put-writing, 2x leverage, currency ETFs, merger arbitrage, changing stop/target alone,
+  adding 11 country/theme ETFs to the market engine (E1 in `docs/PRE_REGISTRATION_engine.md`).

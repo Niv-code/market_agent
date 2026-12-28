@@ -110,6 +110,9 @@ def job(kind, force=False):
 
 ap = argparse.ArgumentParser(); ap.add_argument("--show", action="store_true"); ap.add_argument("--once", choices=["pre_open", "hourly", "post_close", "fast", "weekly"])
 a = ap.parse_args()
+import os
+if (ROOT / "data/MOVED_TO_SERVER").exists() and not os.environ.get("INVOCATION_ID") and not a.show:   # systemd (the server) sets INVOCATION_ID
+    sys.exit("data/MOVED_TO_SERVER exists: the system runs on the server, not on this machine")
 if a.once: job(a.once, force=True)(); sys.exit(0)
 
 sched = BlockingScheduler(timezone=ET)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepares a fresh Ubuntu 24.04 server (Hetzner CX22 or similar) to run the market agent 24/7.
+# Prepares a fresh Ubuntu 24.04 server (Hetzner CX23 or similar) to run the market agent 24/7.
 # Run ON THE SERVER, as root, once:   bash setup_vps.sh
 # (deploy/move_to_server.sh copies this file to the server and runs it for you.)
 #

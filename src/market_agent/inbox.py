@@ -45,7 +45,7 @@ def add(text: str, push: bool = True) -> int | None:
 
 def recent(after: int = 0, limit: int = 60) -> list[dict]:
     with _con() as c:
-        rows = c.execute("SELECT id, ts, text, urgent FROM messages WHERE id>? ORDER BY id DESC LIMIT ?", [after, limit]).fetchall()
+        rows = c.execute("SELECT id, ts, text, urgent FROM messages WHERE id>? ORDER BY ts DESC, id DESC LIMIT ?", [after, limit]).fetchall()
     return [dict(id=i, ts=t, text=x, urgent=bool(u)) for i, t, x, u in rows]
 
 # ------------------------------------------------------------------ push notifications (Web Push, VAPID)

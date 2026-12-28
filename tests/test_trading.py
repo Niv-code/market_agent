@@ -70,7 +70,7 @@ def test_plan_sells_leavers_and_ignores_small_drift():
 
 def test_backtest_uses_next_close_and_costs():
     c = _closes({"A": .5, "B": .4}, n=400); r = engine.backtest(c, pd.Series(0.0, index=c.index))
-    assert len(r) == len(c) and r.iloc[:254].abs().sum() == 0 and r.sum() > 0
+    assert len(r) == len(engine.sessions(c)) and r.iloc[:254].abs().sum() == 0 and r.sum() > 0
 
 # ---------------------------------------------------------------- executor with a fake broker
 class FakeBroker:
@@ -177,3 +177,15 @@ def test_daily_message_ignores_dead_positions_in_day_change():
     s = snap(cash=94485.0, positions=[pos("AES", 6016)], dead={"AES"})
     m = rp.daily_message("26/12", dict(equity="100501", last_equity="94485"), s, {"last_report_equity": 94485.0}, 0.0, [])
     assert "6,016 (" not in m and "+" not in m and "AES" in m and "$94,485" in m
+
+def test_engine_ignores_weekend_rows_from_crypto():
+    """Crypto adds weekend rows. The rule's 3/6/12 months and 200-day average count US trading days only."""
+    idx = pd.date_range("2024-01-01", periods=600, freq="D")
+    rng = np.random.default_rng(1)
+    c = pd.DataFrame({t: 100 * np.exp(np.cumsum(rng.normal(g / 600, .01, 600))) for t, g in
+                      {"SPY": .3, "A": .5, "B": .2, "C": -.1, "BTC-USD": .6}.items()}, index=idx)
+    c.loc[c.index.dayofweek >= 5, ["SPY", "A", "B", "C"]] = np.nan           # stock funds do not trade on weekends
+    trading_only = c[c["SPY"].notna()]
+    filled = c.ffill(limit=3)                                                   # weekend rows filled with Friday's price
+    assert engine.target_weights(filled).equals(engine.target_weights(engine.sessions(trading_only)))
+    assert len(engine.sessions(filled)) == len(engine.sessions(trading_only)) < len(trading_only) + 1

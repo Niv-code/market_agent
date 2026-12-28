@@ -8,10 +8,10 @@ Nothing is open to the internet except SSH (key only, no passwords).
 
 | # | Who | What |
 |---|---|---|
-| 1 | you | Hetzner Cloud → new server: **CX22**, **Ubuntu 24.04**, any EU location (~€4.5/month). Under *SSH keys* paste the text of `~/.ssh/oracle_market_agent.pub` (show it with `cat ~/.ssh/oracle_market_agent.pub`; it is the public half, safe to paste). Send me only the IP. |
+| 1 | you | Hetzner Cloud → new server: **CX23** (x86, 2 vCPU, 4 GB, 40 GB), **Ubuntu 24.04**, Falkenstein/Nuremberg/Helsinki, with IPv4 (~€6/month). If CX23 is sold out: **CX33**. Under *SSH keys* paste the text of `~/.ssh/market_agent.pub` (show it with `cat ~/.ssh/market_agent.pub`; it is the public half, safe to paste). Send me only the IP. |
 | 2 | me / you | `bash deploy/move_to_server.sh <IP>`: prepares the server, stops the PC scheduler, copies code + `.env` + data over SSH, starts both services. |
 | 3 | you | Free Tailscale account (tailscale.com, sign in with Google/GitHub). In its admin page → *DNS*: turn on **MagicDNS** and **HTTPS Certificates**. |
-| 4 | you | On the server: `ssh -i ~/.ssh/oracle_market_agent root@<IP>` then `tailscale up` (open the link it prints) and `tailscale serve --bg 8080`. It prints the app address, `https://<name>.<tailnet>.ts.net`. |
+| 4 | you | On the server: `ssh -i ~/.ssh/market_agent root@<IP>` then `tailscale up` (open the link it prints) and `tailscale serve --bg 8080`. It prints the app address, `https://<name>.<tailnet>.ts.net`. |
 | 5 | you | Phone: install the Tailscale app and sign in with the same account. Open the app address. iPhone: Share → *Add to Home Screen*, open it from the icon, then "הפעל התראות". Android: Chrome menu → *Install app*. |
 | 6 | you | Put a password for the app in `.env` on the server: `APP_PASSWORD=` (at least 10 characters), then `systemctl restart market-agent-app`. |
 | 7 | you | Delete `MarketAgentScheduler.vbs` from the Windows Startup folder so the PC does not start a second copy. |
@@ -19,7 +19,8 @@ Nothing is open to the internet except SSH (key only, no passwords).
 Paper trading stays paper: `broker.py` refuses any non-paper endpoint wherever it runs.
 
 ## Day to day
-- Logs: `ssh -i ~/.ssh/oracle_market_agent market@<IP> 'tail -f market_agent/logs/scheduler.out'`
-- Update the code after a commit: `bash deploy/move_to_server.sh <IP> --no-setup` (stops the PC scheduler if it runs, copies, restarts).
+- Logs: `ssh -i ~/.ssh/market_agent market@<IP> 'tail -f market_agent/logs/scheduler.out'`
+- Update the code after a commit: `bash deploy/update_server.sh <IP>` (code only, never data; waits for a running job, then restarts).
+- `move_to_server.sh` was for the one-time move (2026-12-28) and now refuses to run, so the old PC data can never overwrite the server's.
 - Restart: `systemctl restart market-agent market-agent-app` (as root). Both restart themselves after a crash or a reboot.
 - Backups: `data/backups/` on the server, 5 days. Restore: stop `market-agent`, copy one over `data/market.duckdb`, start it.

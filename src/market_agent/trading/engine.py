@@ -19,11 +19,26 @@ LOOKBACKS = (63, 126, 252)
 def universe() -> list[str]:
     return sorted(book.ENGINE_ETFS) + sorted(book.CRYPTO)
 
+def sessions(close: pd.DataFrame) -> pd.DataFrame:
+    """Only US trading days. Crypto trades every day, so a table with BTC has 365 rows a year; on it '63 days' would be two
+    months, not three, and the 200-day average would be too short. Bug found by task 4.1 on 2026-12-28, before the first trade."""
+    if close.empty: return close
+    days = _nyse_days(close.index.min(), close.index.max())
+    return close[close.index.normalize().isin(days)]
+
+def _nyse_days(start, end) -> pd.DatetimeIndex:
+    """The New York Stock Exchange calendar (weekends and holidays removed), whatever was filled into the table."""
+    import exchange_calendars as xc
+    cal = xc.get_calendar("XNYS")
+    lo, hi = max(pd.Timestamp(start).normalize(), cal.first_session), min(pd.Timestamp(end).normalize(), cal.last_session)
+    return cal.sessions_in_range(lo, hi).tz_localize(None) if lo <= hi else pd.DatetimeIndex([])
+
 def momentum(close: pd.DataFrame) -> pd.DataFrame:
     return sum(close.pct_change(n, fill_method=None) for n in LOOKBACKS) / len(LOOKBACKS)
 
 def target_weights(close: pd.DataFrame, top: int = TOP) -> pd.Series:
     """Weights inside the engine (sum <= 1) from the LAST row of daily closes. Assets with too little history are skipped."""
+    close = sessions(close)
     m = momentum(close).iloc[-1]
     above = close.iloc[-1] > close.rolling(200).mean().iloc[-1]
     ok = m[(m > 0) & above].dropna().sort_values(ascending=False)
@@ -64,10 +79,11 @@ def fetch_closes(period: str = "2y") -> pd.DataFrame:
     px = yf.download(universe(), period=period, auto_adjust=True, progress=False)["Close"]
     today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
     px = px[px.index < today]
-    return px.ffill(limit=3)
+    return sessions(px).ffill(limit=3)
 
 def backtest(close: pd.DataFrame, cash_ret: pd.Series, cost=0.0005, crypto_cost=0.0025) -> pd.Series:
     """Daily returns of the rule, rebalanced at each month end and traded on the NEXT close. Same functions as live."""
+    close = sessions(close)
     ret = close.pct_change(fill_method=None)
     month_ends = close.index.to_series().groupby(close.index.to_period("M")).last()
     W = pd.DataFrame(0.0, index=close.index, columns=close.columns)
