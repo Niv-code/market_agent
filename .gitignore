@@ -4,6 +4,7 @@
 !.env.example
 *.pem
 *.key
+deploy/server_host
 
 # --- personal: your real holdings (copy config/holdings.example.yaml to this name) ---
 config/holdings.yaml

@@ -29,7 +29,10 @@ def sessions(close: pd.DataFrame) -> pd.DataFrame:
 def _nyse_days(start, end) -> pd.DatetimeIndex:
     """The New York Stock Exchange calendar (weekends and holidays removed), whatever was filled into the table."""
     import exchange_calendars as xc
-    cal = xc.get_calendar("XNYS")
+    # The library's default calendar starts 20 years back (2006-12-28), so older rows were silently dropped: found 2026-12-28
+    # by test T in docs/PRE_REGISTRATION_beat_index.md. Earlier tests started in 2008 or later and were not affected.
+    first = min(pd.Timestamp(start).normalize(), pd.Timestamp("2006-12-28"))
+    cal = xc.get_calendar("XNYS", start=first.strftime("%Y-%m-%d"))
     lo, hi = max(pd.Timestamp(start).normalize(), cal.first_session), min(pd.Timestamp(end).normalize(), cal.last_session)
     return cal.sessions_in_range(lo, hi).tz_localize(None) if lo <= hi else pd.DatetimeIndex([])
 

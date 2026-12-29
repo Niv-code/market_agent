@@ -4,7 +4,9 @@
 # Keeps the newest 3 daily database backups here. The Windows task MarketAgentPullBackup runs it once a day (and on the next
 # logon when the laptop was off) with --log. Manual run:  deploy/pull_backup.sh
 set -euo pipefail
-HOST=${HOST:-market@<server-ip>}; KEY=${KEY:-$HOME/.ssh/market_agent}
+# The server address lives in deploy/server_host (git-ignored, one line: market@<ip>), so it is never uploaded.
+HOST=${HOST:-$(cat "$(dirname "$0")/server_host" 2>/dev/null || true)}; KEY=${KEY:-$HOME/.ssh/market_agent}
+[ -n "$HOST" ] || { echo "no server: put market@<ip> in deploy/server_host or set HOST"; exit 1; }
 DEST=${DEST:-$HOME/market_agent_server_backups}; KEEP=3
 SSH="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=20"
 if [ "${1:-}" = "--log" ]; then mkdir -p "$(dirname "$0")/../logs"; exec >> "$(dirname "$0")/../logs/pull_backup.log" 2>&1; QUIET=1; fi

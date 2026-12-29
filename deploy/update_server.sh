@@ -1,9 +1,9 @@
 #!/bin/bash
 # Sends new CODE to the server and restarts it. Never copies data: since the move, the live data is on the server.
-#   bash deploy/update_server.sh <server-ip>
+#   bash deploy/update_server.sh            (address from deploy/server_host, git-ignored)  or  ... <server-ip>
 # Waits until no job is running there, so a restart never cuts a database write.
 set -euo pipefail
-IP=${1:?usage: update_server.sh <server-ip>}
+IP=${1:-$(cut -d@ -f2 "$(dirname "$(readlink -f "$0")")/server_host" 2>/dev/null || true)}; IP=${IP:?usage: update_server.sh <server-ip>}
 SSH="ssh -i $HOME/.ssh/market_agent"
 cd "$(dirname "$(readlink -f "$0")")/.."
 { git ls-files -z; git ls-files -z --others --exclude-standard; } | rsync -az --from0 --files-from=- -e "$SSH" ./ market@$IP:market_agent/

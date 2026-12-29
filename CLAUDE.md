@@ -27,4 +27,7 @@ Make money as a side income, from any market, index or asset class. This is a se
   Our S&P 500 price history uses today's members (survivorship bias): prefer ETFs or delisted-inclusive data for tests.
 - Tested and rejected so far (2016-2024): technical/ML stock picking, post-earnings drift on the 2025+ holdout, insider cluster
   buys in S&P 500, speed after earnings, put-writing, 2x leverage, currency ETFs, merger arbitrage, changing stop/target alone,
-  adding 11 country/theme ETFs to the market engine (E1 in `docs/PRE_REGISTRATION_engine.md`).
+  adding 11 country/theme ETFs to the market engine (E1 in `docs/PRE_REGISTRATION_engine.md`), the AI reader vs plain code on 4,500 SEC 8-Ks of all listed companies 2022-2026 (A1 in
+  `docs/PRE_REGISTRATION_ai_vs_code.md`: AI lost, and buying after 8-Ks lost to SPY either way); index + engine mixes, factor ETF tilts and rotation
+  (`docs/PRE_REGISTRATION_beat_index.md`: none beat holding SPY by the rules; the 13F copy fund GURU lagged SPY 3 pts/yr),
+  buying stocks removed from the S&P 500, holding SPY only around Fed decisions, and SPY with a 200-day exit (same file, round 2).
